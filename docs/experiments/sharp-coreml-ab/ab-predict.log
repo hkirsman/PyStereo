@@ -1,0 +1,55 @@
+=== SHARP predict A/B 2026-12-05 19:12:59 EET ===
+Photo: /Users/hannes/InjectZ/smoke-test/pystereo-bench/in/smoke.jpg
+/Users/hannes/InjectZ/smoke-test/pystereo-bench/in/smoke.jpg   pixelWidth: 4000   pixelHeight: 3000
+Matched Core ML -f: 1198.15246875  (target disparity = 3120.188720703125/4000 = 0.780047)
+
+========== 1) PyStereo MPS predict ==========
+image (4000, 3000)
+Received 1 reflection matrices from SVD. Flipping them to rotations.
+MPS_COLD wall=17.94s n_gaussians=1179648 cache=off model_load=True path=sharp_4c1b31021304.npz
+MPS_META f_px=3120.188721 wh=4000x3000 disparity_factor=0.780047
+Received 1 reflection matrices from SVD. Flipping them to rotations.
+MPS_WARM_NO_DISK wall=11.02s n_gaussians=1179648 model_load=None
+MPS_DISK_HIT wall=0.02s cache=hit
+real 31.06
+user 18.58
+sys 2.22
+
+========== 2) Core ML Swift predict (matched disparity) ==========
+--- Core ML run 1 ---
+2026-12-05 19:13:30.652 run_sharp[11205:1137475] The file “manifest.plist” couldn’t be opened because there is no such file.
+Loading SHARP model from /Users/hannes/Sites/Vaela/tmp/sharp-coreml-ab/sharp.mlpackage...
+Using cached compiled model at /var/folders/1j/l7vjfq0j6kxdpp3cyg6mpxxh0000gn/T/SHARPModelCache/sharp.mlmodelc
+Unable to load MPSGraphExecutable from path /Users/hannes/Library/Caches/run_sharp/com.apple.e5rt.e5bundlecache/25G83/B68384377D8705E303D5C50776EAD5571FC253B7D9CEDD9FC1B476B6DDF5DE92/58A409F5260958C6D7635870C0DECA973F05D6A8DC07C974975A4D44B2974D5E.bundle/H16G.bundle/main/main_mps_graph/main_mps_graph.mpsgraphpackage @ GetMPSGraphExecutableModel inputs: image, disparity_factor
+Model outputs:  colors_rgb_linear, quaternions_rotations, mean_vectors_3d_positions, opacities_alpha_channel, singular_values_scales
+Preprocessing image /Users/hannes/InjectZ/smoke-test/pystereo-bench/in/smoke.jpg...
+Running inference...
+✓ Generated 1179648 Gaussians in 8.02s
+Saving PLY file...
+✓ Saved PLY with 1179648 Gaussians to /Users/hannes/Sites/Vaela/tmp/sharp-coreml-ab/bench/coreml_cold.ply
+✓ Complete!
+real 17.65
+user 2.15
+sys 1.89
+
+--- Core ML run 2 (warm compiled cache) ---
+Loading SHARP model from /Users/hannes/Sites/Vaela/tmp/sharp-coreml-ab/sharp.mlpackage...
+Using cached compiled model at /var/folders/1j/l7vjfq0j6kxdpp3cyg6mpxxh0000gn/T/SHARPModelCache/sharp.mlmodelc
+Model inputs: disparity_factor, image
+Model outputs:  mean_vectors_3d_positions, colors_rgb_linear, quaternions_rotations, singular_values_scales, opacities_alpha_channel
+Preprocessing image /Users/hannes/InjectZ/smoke-test/pystereo-bench/in/smoke.jpg...
+Running inference...
+✓ Generated 1179648 Gaussians in 8.59s
+Saving PLY file...
+✓ Saved PLY with 1179648 Gaussians to /Users/hannes/Sites/Vaela/tmp/sharp-coreml-ab/bench/coreml_warm.ply
+✓ Complete!
+real 9.87
+user 0.92
+sys 0.68
+
+========== Outputs ==========
+-rw-r--r--@ 1 hannes  staff    63M Dec  5 19:13 /Users/hannes/Sites/Vaela/tmp/sharp-coreml-ab/bench/coreml_cold.ply
+-rw-r--r--@ 1 hannes  staff    63M Dec  5 19:13 /Users/hannes/Sites/Vaela/tmp/sharp-coreml-ab/bench/coreml_warm.ply
+-rw-r--r--@ 1 hannes  staff    33M Dec  5 19:13 /Users/hannes/Sites/Vaela/tmp/sharp-coreml-ab/bench/mps-cache/sharp_4c1b31021304.npz
+coreml_cold.ply: element vertex 1179648
+coreml_warm.ply: element vertex 1179648

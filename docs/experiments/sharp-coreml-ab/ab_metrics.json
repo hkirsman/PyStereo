@@ -1,0 +1,57 @@
+{
+  "mps": {
+    "f_px": 3120.188720703125,
+    "width": 4000,
+    "height": 3000,
+    "disparity_factor": 0.7800471801757812,
+    "n_gaussians": 1179648,
+    "z_p50": 24.78112030029297,
+    "render_wh": [
+      4000,
+      3000
+    ],
+    "converge_m": 5.14,
+    "notes": {
+      "f_px": 3120.2,
+      "baseline_m": 0.063,
+      "converge_m": 5.14,
+      "disp_px_near": 10.7,
+      "disp_px_far": -37.4,
+      "hole_pct_left": 0.154,
+      "hole_pct_right": 0.141
+    }
+  },
+  "coreml": {
+    "f_px": 1198.1524658203125,
+    "width": 1536,
+    "height": 1536,
+    "disparity_factor": 0.7800471782684326,
+    "n_gaussians": 1179648,
+    "z_p50": 24.478618621826172,
+    "render_wh": [
+      1536,
+      1536
+    ],
+    "notes": {
+      "f_px": 1198.2,
+      "baseline_m": 0.063,
+      "converge_m": 9.75,
+      "disp_px_near": 3.3,
+      "disp_px_far": -7.4,
+      "hole_pct_left": 0.0,
+      "hole_pct_right": 0.0
+    }
+  },
+  "diff_frame_fit": {
+    "mae": 61.29555892944336,
+    "rmse": 81.77229309082031,
+    "p95": 172.0
+  },
+  "diff_square": {
+    "mae": 77.1136245727539,
+    "rmse": 98.44709014892578,
+    "p95": 204.0
+  },
+  "coreml_cli_f": 1198.15246875,
+  "swift_disparity_formula": "(-f)/1536 magnitude matched via f = f_px_mps * 1536 / original_width"
+}

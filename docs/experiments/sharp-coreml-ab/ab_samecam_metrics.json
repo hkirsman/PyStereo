@@ -1,0 +1,51 @@
+{
+  "axis_scales_cm_over_mps": {
+    "sx": 1.5390779263295462,
+    "sy": 2.051303084710226,
+    "sz": 0.9862643722866806
+  },
+  "scale_median_ratio_cm_over_mps": [
+    1.4001790510295433,
+    1.337245696400626,
+    2.642105263157895
+  ],
+  "means_mae_after_axis_fix": [
+    0.2832249701023102,
+    0.24660499393939972,
+    0.8541358709335327
+  ],
+  "means_median_abs_after_axis_fix": [
+    0.018706321716308594,
+    0.009453296661376953,
+    0.06992721557617188
+  ],
+  "same_camera": {
+    "width": 4000,
+    "height": 3000,
+    "f_px": 3120.188720703125,
+    "mae": 7.32558012008667,
+    "rmse": 16.312664031982422,
+    "p95": 33.0,
+    "means_and_scales_fixed": true
+  },
+  "means_only_fix_mae": 8.578901290893555,
+  "mps_notes": {
+    "f_px": 3120.2,
+    "baseline_m": 0.063,
+    "converge_m": 5.14,
+    "disp_px_near": 10.7,
+    "disp_px_far": -37.4,
+    "hole_pct_left": 0.154,
+    "hole_pct_right": 0.141
+  },
+  "coreml_samecam_notes": {
+    "f_px": 3120.2,
+    "baseline_m": 0.063,
+    "converge_m": 5.1,
+    "disp_px_near": 10.7,
+    "disp_px_far": -37.7,
+    "hole_pct_left": 0.096,
+    "hole_pct_right": 0.091
+  },
+  "prior_mismatched_frame_mae": 61.3
+}

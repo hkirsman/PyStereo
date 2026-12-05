@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SHARP A/B - PyStereo MPS vs Core ML</title>
+<style>
+  :root {
+    --bg: #0f1114;
+    --panel: #181b20;
+    --text: #e8eaed;
+    --muted: #9aa0a6;
+    --line: #2a2f36;
+    --accent: #8ab4f8;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+    color: var(--text);
+    background: var(--bg);
+  }
+  main {
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 28px 20px 64px;
+  }
+  h1 {
+    font-size: 1.45rem;
+    font-weight: 600;
+    margin: 0 0 6px;
+  }
+  .sub {
+    color: var(--muted);
+    margin: 0 0 28px;
+  }
+  h2 {
+    font-size: 1.05rem;
+    font-weight: 600;
+    margin: 36px 0 12px;
+    border-bottom: 1px solid var(--line);
+    padding-bottom: 6px;
+  }
+  p, li { color: var(--text); }
+  .muted { color: var(--muted); }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    background: var(--panel);
+    border-radius: 8px;
+    overflow: hidden;
+  }
+  th, td {
+    text-align: left;
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--line);
+    vertical-align: top;
+  }
+  th {
+    color: var(--muted);
+    font-weight: 500;
+    font-size: 0.85rem;
+  }
+  tr:last-child td { border-bottom: none; }
+  .num { font-variant-numeric: tabular-nums; }
+  .grid3 {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+  }
+  .grid2 {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 12px;
+  }
+  @media (max-width: 900px) {
+    .grid3, .grid2 { grid-template-columns: 1fr; }
+  }
+  figure {
+    margin: 0;
+    background: var(--panel);
+    border-radius: 8px;
+    overflow: hidden;
+  }
+  figure img {
+    display: block;
+    width: 100%;
+    height: auto;
+    background: #000;
+  }
+  figcaption {
+    padding: 8px 10px;
+    font-size: 0.85rem;
+    color: var(--muted);
+  }
+  code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.86em;
+    color: var(--accent);
+  }
+  ul { padding-left: 1.2em; }
+  .strip {
+    margin-top: 12px;
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>SHARP predict A/B: PyStereo MPS vs Core ML</h1>
+  <p class="sub">
+    Same photo (<code>smoke.jpg</code>, 4000&times;3000). Measured 2026-12-05 19:12 EET.
+    Models were already on disk - nothing re-downloaded. Tracking: <a href="https://github.com/hkirsman/PyStereo/issues/22">PyStereo#22</a>.
+  </p>
+
+  <h2>Predict speed</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Path</th>
+        <th>Cold</th>
+        <th>Warm predict</th>
+        <th>Gaussians</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>PyStereo MPS (PyTorch)</td>
+        <td class="num">17.94 s wall<br><span class="muted">includes checkpoint load</span></td>
+        <td class="num">11.02 s wall<br><span class="muted">model resident, cache off</span></td>
+        <td class="num">1 179 648</td>
+      </tr>
+      <tr>
+        <td>Core ML Swift<br><span class="muted">pearsonkyle/Sharp-coreml</span></td>
+        <td class="num">8.02 s infer / 17.65 s wall<br><span class="muted">compiled .mlmodelc reuse</span></td>
+        <td class="num">8.59 s infer / 9.87 s wall<br><span class="muted">second CLI process</span></td>
+        <td class="num">1 179 648</td>
+      </tr>
+      <tr>
+        <td>MPS disk cache hit</td>
+        <td colspan="2" class="num">0.02 s</td>
+        <td class="muted">reference only</td>
+      </tr>
+    </tbody>
+  </table>
+  <p class="muted" style="margin-top:10px">
+    Warm Core ML infer can vary a few tenths of a second between runs.
+    Wall time includes process start, image load, and PLY write.
+  </p>
+
+  <h2>Disparity match</h2>
+  <table>
+    <thead>
+      <tr>
+        <th></th>
+        <th>PyStereo MPS</th>
+        <th>Core ML (matched)</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>Network input</td>
+        <td>1536&times;1536</td>
+        <td>1536&times;1536</td>
+      </tr>
+      <tr>
+        <td>Stored / unproject size</td>
+        <td class="num">4000&times;3000</td>
+        <td class="num">1536&times;1536</td>
+      </tr>
+      <tr>
+        <td><code>f_px</code></td>
+        <td class="num">3120.1887</td>
+        <td class="num">1198.1525 <span class="muted">(CLI <code>-f</code>)</span></td>
+      </tr>
+      <tr>
+        <td><code>disparity_factor</code></td>
+        <td class="num">0.780047 <span class="muted">(= f_px / 4000)</span></td>
+        <td class="num">0.780047 <span class="muted">(= f / 1536)</span></td>
+      </tr>
+      <tr>
+        <td>Depth scale check (z p50)</td>
+        <td class="num">24.78 m</td>
+        <td class="num">24.48 m</td>
+      </tr>
+      <tr>
+        <td>Auto converge (native metadata)</td>
+        <td class="num">5.14 m</td>
+        <td class="num">9.75 m <span class="muted">(1536 square cam)</span></td>
+      </tr>
+      <tr>
+        <td>Auto converge (same camera)</td>
+        <td class="num">5.14 m</td>
+        <td class="num">5.10 m</td>
+      </tr>
+    </tbody>
+  </table>
+  <p style="margin-top:12px">
+    Matching rule: PyStereo uses <code>disparity_factor = f_px / original_width</code>.
+    The Swift runner uses <code>disparity_factor = (-f) / 1536</code>, so the fair CLI value is
+    <code>-f $(python3 -c 'print(3120.188720703125 * 1536 / 4000)')</code> &rarr; <strong>1198.15</strong>.
+  </p>
+
+  <h2>Same-camera quality (fair)</h2>
+  <p>
+    Core ML means are almost the same point cloud as MPS, but in a stretched metric frame
+    (median axis scales cm/mps: x&nbsp;1.539, y&nbsp;2.051, z&nbsp;0.986). Dividing those axes out,
+    copying the MPS camera (<code>f_px</code> 3120, 4000&times;3000), and correcting splat scales
+    drops center MAE from ~61 to <strong class="num">7.3 / 255</strong>.
+  </p>
+  <div class="grid3">
+    <figure>
+      <img src="web_mps_samecam.jpg" alt="MPS center same camera">
+      <figcaption>MPS - 4000&times;3000</figcaption>
+    </figure>
+    <figure>
+      <img src="web_coreml_samecam.jpg" alt="Core ML remapped to MPS camera">
+      <figcaption>Core ML remapped into MPS camera</figcaption>
+    </figure>
+    <figure>
+      <img src="web_diff_samecam.jpg" alt="Same-camera abs-diff times 4">
+      <figcaption>Abs-diff &times;4 - mostly edges / trees / sky</figcaption>
+    </figure>
+  </div>
+  <figure class="strip">
+    <img src="web_compare_samecam.jpg" alt="Same-camera MPS | Core ML | abs-diff">
+    <figcaption>
+      Same camera: MAE <span class="num">7.3 / 255</span>, RMSE 16.3, p95 33.
+      Means-only remap (no scale fix): MAE 8.6.
+      Prior mismatched-framing MAE was 61.3.
+    </figcaption>
+  </figure>
+
+  <h2>Stereo SBS (same camera)</h2>
+  <p class="muted">
+    Left | right eye pairs from the same remapped camera (baseline 0.063 m, converge ~5.1 m).
+  </p>
+  <div class="grid2">
+    <figure>
+      <img src="web_mps_samecam_sbs.jpg" alt="MPS side-by-side stereo">
+      <figcaption>MPS SBS</figcaption>
+    </figure>
+    <figure>
+      <img src="web_coreml_samecam_sbs.jpg" alt="Core ML same-camera side-by-side stereo">
+      <figcaption>Core ML SBS (remapped)</figcaption>
+    </figure>
+  </div>
+
+  <h2>Native metadata (unfair framing)</h2>
+  <p class="muted">
+    Left: MPS 4000&times;3000. Middle: Core ML native 1536&times;1536. Right: abs-diff after thumbnail align.
+    This is what inflated the first quality read.
+  </p>
+  <figure class="strip">
+    <img src="web_compare_strip.jpg" alt="Mismatched framing compare strip">
+    <figcaption>Frame-fit MAE 61.3 / 255 - not a fair pixel compare.</figcaption>
+  </figure>
+
+  <h2>Notes</h2>
+  <ul>
+    <li>Same Gaussian count on both paths: <strong>1 179 648</strong>.</li>
+    <li>Network resolution is always 1536&times;1536. PyStereo unprojects to the original 4000&times;3000 camera; the Swift PLY keeps 1536&times;1536 metadata and a different metric stretch on X/Y.</li>
+    <li>After remapping into the same camera, the renders are close: residual error is mostly silhouette edges, foliage, and sky. Still not bit-identical, but far from the earlier MAE-61 reading.</li>
+    <li>The axis-scale remap is empirical (median cm/mps per axis). A proper fix is to unproject Core ML NDC with Apple's anisotropic intrinsics instead of post-hoc scaling.</li>
+    <li>Artifacts: <code>ab-predict.log</code>, <code>ab_metrics.json</code>, <code>ab_samecam_metrics.json</code>, <code>coreml_samecam.npz</code> in this folder.</li>
+  </ul>
+</main>
+</body>
+</html>
