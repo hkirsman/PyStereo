@@ -131,17 +131,46 @@ pip install -r requirements-dev.txt
 python -m pytest
 ```
 
-The suite runs in a few seconds and needs no model weights, no GPU and no
-network: the models are replaced by stand-ins. It covers the HTTP service
-(the on/off switch, request checks, settings, result files, the depth
-output of `/transform`), the output pixel budget, settings from the
+Most of the suite runs in a few seconds and needs no model weights, no GPU
+and no network: the models are replaced by stand-ins. It covers the HTTP
+service (the on/off switch, request checks, settings, result files, the
+depth output of `/transform`), the output pixel budget, settings from the
 environment, the method registry, cache pruning, the checks that guard
-deleting model files, and the warp on small synthetic arrays. It does not
-run a real model, so a change to depth, warp or inpaint quality still has
-to be looked at in the web UI.
+deleting model files, and the warp on small synthetic arrays. Every pull
+request runs this part on GitHub Actions, with a CPU-only PyTorch
+(`requirements-ci.txt`).
 
 The tests keep their settings, results, caches and logs in temporary
 folders and never touch `settings.json`, `outputs/` or `.sharp_cache/`.
+
+### Model tests
+
+`tests/test_models.py` runs the real models through `/transform` on a small
+made-up photo:
+
+- a stereo pair from a depth-map method (`per_eye_inpaint`) and from SHARP
+  (`sharp_splat`),
+- the depth map from each Depth Anything size (Small, Base, Large),
+- SHARP's disk cache: the same photo a second time answers
+  `X-Result-Cached: 1`.
+
+They run with plain `python -m pytest` once the weights are downloaded, and
+take about a minute, most of it loading SHARP. Download the weights in the
+web UI (`python app.py`): the banner's **Download** for the stereo pack,
+**Download** next to the depth model for Base and Large, and **Download
+SHARP**. SHARP also needs the `ml-sharp` submodule (see Setup). A test whose
+weights or packages are missing is skipped and says which; `-rs` lists the
+reasons:
+
+```bash
+python -m pytest -rs               # everything; model tests skip without weights
+python -m pytest -m "not model"    # only the quick tests
+python -m pytest -m model -rs      # only the model tests
+```
+
+They check that each model runs and gives a sensible answer, not how good
+it looks: a change to depth, warp or inpaint quality still has to be looked
+at in the web UI.
 
 ## Standalone builds (PyInstaller)
 
