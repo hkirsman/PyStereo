@@ -1,0 +1,12 @@
+# What the tests without model weights import, for CI. PyTorch is left out
+# here and installed first from its CPU-only index, a much smaller download
+# than the default wheel:
+#   pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+#   pip install -r requirements-ci.txt
+# The model tests need the full requirements-dev.txt instead.
+
+flask
+numpy
+opencv-python-headless
+Pillow
+pytest>=8
