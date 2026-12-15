@@ -6,6 +6,7 @@
 # The model tests need the full requirements-dev.txt instead.
 
 flask
+huggingface_hub
 numpy
 opencv-python-headless
 Pillow

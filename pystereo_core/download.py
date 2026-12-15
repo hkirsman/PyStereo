@@ -363,6 +363,11 @@ def _make_progress_tqdm(
     Must be a class (HF's ``thread_map`` calls ``.get_lock()``), and must accept
     HF-specific kwargs like ``name=`` that stock tqdm rejects. HF also mutates
     ``.total`` on the live instance as file sizes are discovered.
+
+    huggingface_hub 2.x opens two byte bars: one for bytes written to disk and
+    one for bytes received over the network ("Downloading bytes"). Only the
+    first drives progress: the network count runs below the file sizes when
+    the transfer is compressed, and its total is a moving estimate.
     """
     import threading as _threading
 
@@ -394,10 +399,12 @@ def _make_progress_tqdm(
             self.format_dict: dict[str, Any] = {}
             self._closed = False
             # Only the shared bytes bar should drive dashboard progress.
-            self._report = (
+            name = str(kwargs.get("name") or "")
+            transfer_bar = name.endswith(".transfer") or self.desc == "Downloading bytes"
+            self._report = not transfer_bar and (
                 kwargs.get("unit") == "B"
                 or bool(kwargs.get("unit_scale"))
-                or kwargs.get("name") == "huggingface_hub.snapshot_download"
+                or name == "huggingface_hub.snapshot_download"
             )
             if self._report and self.total > 0:
                 reporter._on_file_start(artifact_id, self.total, self.desc)
@@ -435,6 +442,12 @@ def _make_progress_tqdm(
         def set_description(self, desc: Optional[str] = None, refresh: bool = True) -> None:
             if desc is not None:
                 self.desc = str(desc)
+
+        def set_description_str(
+            self, desc: Optional[str] = None, refresh: bool = True
+        ) -> None:
+            # huggingface_hub 2.x calls this once the snapshot is done.
+            self.set_description(desc, refresh)
 
         def set_postfix(self, *args: Any, **kwargs: Any) -> None:
             return None
