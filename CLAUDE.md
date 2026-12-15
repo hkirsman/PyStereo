@@ -46,14 +46,17 @@ Headless: `python app.py --host 127.0.0.1 --port 8766`
 
 ```bash
 .venv/bin/python3 -m pip install -r requirements-dev.txt   # first time
-.venv/bin/python3 -m pytest                                # all tests, a few seconds
+.venv/bin/python3 -m pytest -m "not model"                 # quick tests, a few seconds
+.venv/bin/python3 -m pytest -rs                            # plus the model tests, about a minute
 .venv/bin/python3 -m pytest tests/test_transform_depth.py  # one file
 ```
 
-Tests live in `tests/` and need no weights, GPU or network: models are replaced by stand-ins (`tests/test_transform_depth.py` shows how). Expected: 224 passed.
+Tests live in `tests/`. All but `tests/test_models.py` need no weights, GPU or network: models are replaced by stand-ins (`tests/test_transform_depth.py` shows how). Expected: 224 passed with `-m "not model"`.
 
+- `tests/test_models.py` (marker `model`) runs the real models through `/transform`: a stereo pair from `per_eye_inpaint` and `sharp_splat`, the depth map from each Depth Anything size, and SHARP's `X-Result-Cached: 1` on a second run. Each test skips, naming what is missing, when its weights (or, with the weights there, its packages or `ml-sharp`) are not there; nothing is downloaded.
+- CI (`.github/workflows/tests.yml`) runs `pytest -rs` on every pull request and push to main with only `requirements-ci.txt` and a CPU-only PyTorch, so the model tests skip there. A quick test that needs a package outside that list fails in CI: add the package to `requirements-ci.txt` if it is small, or make it a model test.
 - `tests/conftest.py` points settings, `outputs/`, the SHARP cache and the log folder at temporary folders. Take `app.py` through the `web` / `client` / `service_on` fixtures, never with a bare `import app`, so a test cannot touch the real files. Saving `sharp_cache_max_mb` prunes the SHARP cache at once, which is why its folder is swapped too.
-- No test runs a real model. A change to depth, warp or inpaint quality is still verified by running the web UI (`python app.py`) and processing a photo.
+- The model tests check that each model runs and answers sensibly, not quality. A change to depth, warp or inpaint quality is still verified by running the web UI (`python app.py`) and processing a photo.
 
 ## Architecture
 
