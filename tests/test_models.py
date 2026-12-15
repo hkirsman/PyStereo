@@ -153,6 +153,8 @@ def test_each_depth_model_size_makes_a_depth_map(
 def test_a_depth_map_method_makes_a_stereo_pair(
     service_on: ModuleType, client: Any,
 ) -> None:
+    # The whole pack, AOT-GAN too, though this method fills with LaMa:
+    # /transform refuses a depth-map method until the pack is complete.
     _require_weights(*STEREO_PACK)
     _require_packages(*PACK_PACKAGES)
 
