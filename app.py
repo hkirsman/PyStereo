@@ -98,20 +98,26 @@ def _form_flag(name: str) -> bool:
     return (request.form.get(name) or "").strip().lower() in ("1", "true", "yes", "on")
 
 
-def _load_user_settings() -> dict[str, Any]:
+def _read_settings_file() -> dict[str, Any]:
     p = _settings_path()
     if not p.is_file():
         return {}
     try:
         raw = json.loads(p.read_text(encoding="utf-8"))
-        return {k: v for k, v in raw.items() if k in _USER_SETTINGS_KEYS}
     except Exception:
         return {}
+    return raw if isinstance(raw, dict) else {}
+
+
+def _load_user_settings() -> dict[str, Any]:
+    return {k: v for k, v in _read_settings_file().items() if k in _USER_SETTINGS_KEYS}
 
 
 def _save_user_settings(data: dict[str, Any]) -> None:
     filtered = {k: v for k, v in data.items() if k in _USER_SETTINGS_KEYS}
-    merged = _load_user_settings()
+    # Start from the whole file: the desktop GUI keeps its own keys in it too
+    # (allow_network), which this module does not know about.
+    merged = _read_settings_file()
     merged.update(filtered)
     p = _settings_path()
     p.parent.mkdir(parents=True, exist_ok=True)

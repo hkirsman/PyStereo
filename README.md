@@ -123,6 +123,26 @@ to use PyStereo for AI stereo generation.
 
 Headless equivalent: `python app.py --host 127.0.0.1 --port 8766`
 
+### From another device on the network
+
+By default the server only accepts connections from this computer. To use
+it from a phone or another computer on the same network, tick **Allow other
+devices on this network to connect** in the desktop GUI before pressing
+"Start server". The setting is remembered (`allow_network` in
+`settings.json`). While the server runs, the GUI shows this computer's
+network address next to the local one, for example
+`http://192.168.1.20:8766`: type that into the other device as its stereo
+service URL. Restart PyStereo to change the setting after the server has
+started.
+
+Headless equivalent: `python app.py --host 0.0.0.0 --port 8766`, then use
+this computer's IP address in place of `127.0.0.1`.
+
+Anyone on the network can then reach the web UI and, with the service on,
+`/transform` - there is no password. Turn it on only on a network you
+trust. The first time, macOS or Windows may ask whether to allow incoming
+connections; allow them, or the other device cannot connect.
+
 ## Tests
 
 ```bash
