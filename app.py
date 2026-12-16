@@ -71,6 +71,9 @@ _USER_SETTINGS_KEYS = frozenset({
     "disable_cache", "sharp_cache_max_mb", "outputs_keep", "sharp_idle_s",
     # Integration service (POST /transform for other programs)
     "service_enabled",
+    # Bind every interface at the next start, so other devices on the
+    # network can connect. The desktop GUI reads the same key.
+    "allow_network",
 })
 
 #: Result folders kept under ``outputs/`` (oldest are pruned after each run).
@@ -115,8 +118,8 @@ def _load_user_settings() -> dict[str, Any]:
 
 def _save_user_settings(data: dict[str, Any]) -> None:
     filtered = {k: v for k, v in data.items() if k in _USER_SETTINGS_KEYS}
-    # Start from the whole file: the desktop GUI keeps its own keys in it too
-    # (allow_network), which this module does not know about.
+    # Start from the whole file: the desktop GUI keeps its own keys in it
+    # too, and some of them this module does not know about.
     merged = _read_settings_file()
     merged.update(filtered)
     p = _settings_path()
@@ -132,6 +135,38 @@ _service_forced = False
 def force_service_enabled(enabled: bool) -> None:
     global _service_forced
     _service_forced = bool(enabled)
+
+
+#: Where the running server listens, told by whoever called ``app.run``
+#: (``set_listen_address``). None when it was started some other way.
+_listen_address: tuple[str, int] | None = None
+
+
+def set_listen_address(host: str, port: int) -> None:
+    global _listen_address
+    _listen_address = (host, int(port))
+
+
+def listen_host(cli_host: str | None) -> str:
+    """Bind address for a server start: ``--host`` if given, else the setting."""
+    from pystereo_core.lan import bind_host
+
+    if cli_host:
+        return cli_host
+    return bind_host(_setting_bool(_load_user_settings(), "allow_network"))
+
+
+def log_network_url(host: str, port: int) -> None:
+    """Log the address other devices use, when the server is open to them."""
+    from pystereo_core.lan import LOOPBACK_HOST, lan_address
+
+    if host in (LOOPBACK_HOST, "localhost", "::1"):
+        return
+    address = lan_address()
+    if address is None:
+        LOGGER.info("Other devices: no network address found")
+    else:
+        LOGGER.info("Other devices on the network: http://%s:%d", address, port)
 
 
 def _service_enabled() -> bool:
@@ -486,6 +521,32 @@ def api_health() -> Any:
         "model_state": status.get("state"),
         "device": registry.device,
         "model": status,
+    })
+
+
+@app.route("/api/network")
+def api_network() -> Any:
+    """Whether other devices can connect, and the address they would use.
+
+    ``allow_network`` is the saved setting, ``listening_on_network`` what the
+    running server does (None when unknown); they differ until a restart.
+    """
+    from pystereo_core.lan import LOOPBACK_HOST, lan_address
+
+    allow = _setting_bool(_load_user_settings(), "allow_network")
+    listening: bool | None = None
+    network_url: str | None = None
+    if _listen_address is not None:
+        host, port = _listen_address
+        listening = host not in (LOOPBACK_HOST, "localhost", "::1")
+        if listening:
+            address = lan_address()
+            if address is not None:
+                network_url = f"http://{address}:{port}"
+    return jsonify({
+        "allow_network": allow,
+        "listening_on_network": listening,
+        "network_url": network_url,
     })
 
 
@@ -1431,7 +1492,12 @@ if __name__ == "__main__":
     import argparse
 
     parser = argparse.ArgumentParser(description="PyStereo web server")
-    parser.add_argument("--host", default="127.0.0.1", help="Bind address (default: 127.0.0.1)")
+    parser.add_argument(
+        "--host",
+        default=None,
+        help="Bind address (default: 127.0.0.1, or 0.0.0.0 when other devices "
+        "on the network are allowed to connect)",
+    )
     parser.add_argument("--port", type=int, default=8766, help="Port (default: 8766)")
     args = parser.parse_args()
 
@@ -1439,5 +1505,8 @@ if __name__ == "__main__":
     OUTPUTS_DIR.mkdir(parents=True, exist_ok=True)
     _ensure_registry()
 
-    LOGGER.info("PyStereo web - http://%s:%d", args.host, args.port)
-    app.run(host=args.host, port=args.port, debug=False, threaded=True)
+    host = listen_host(args.host)
+    LOGGER.info("PyStereo web - http://%s:%d", host, args.port)
+    log_network_url(host, args.port)
+    set_listen_address(host, args.port)
+    app.run(host=host, port=args.port, debug=False, threaded=True)

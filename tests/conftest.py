@@ -65,6 +65,8 @@ def web(
     # No pipeline: a saved setting must not reach one left by another test.
     monkeypatch.setattr(app_module, "_pipeline_singleton", None)
     monkeypatch.setattr(app_module, "_service_forced", False)
+    # Not started by any host: nothing is known about who can connect.
+    monkeypatch.setattr(app_module, "_listen_address", None)
     monkeypatch.delenv("PYSTEREO_SERVICE", raising=False)
     return app_module
 

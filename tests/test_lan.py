@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import socket
 import threading
+import urllib.error
 import urllib.request
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -120,8 +121,17 @@ def test_service_answers_on_the_network_address_when_allowed(
     service_on: ModuleType, network_address: str
 ) -> None:
     with _serving(service_on, lan.bind_host(True)) as port:
-        assert _health(network_address, port)["kind"] == "stereo"
         assert _health("127.0.0.1", port)["kind"] == "stereo"
+        try:
+            health = _health(network_address, port)
+        except (ConnectionResetError, urllib.error.URLError) as exc:
+            # Accepted, then reset: macOS's firewall does this to an app it
+            # has not been told to allow. Not something the code can fix.
+            reason = getattr(exc, "reason", exc)
+            if isinstance(reason, ConnectionResetError):
+                pytest.skip(f"this computer's firewall blocks incoming connections: {reason!r}")
+            raise
+        assert health["kind"] == "stereo"
 
 
 def test_service_is_not_reachable_on_the_network_address_by_default(
@@ -134,16 +144,79 @@ def test_service_is_not_reachable_on_the_network_address_by_default(
             socket.create_connection((network_address, port), timeout=1).close()
 
 
-def test_web_ui_settings_keep_the_desktop_gui_network_setting(
-    web: ModuleType, client: Any, tmp_path: Path
+def test_web_ui_saves_the_network_setting_the_desktop_gui_reads(
+    client: Any, tmp_path: Path
 ) -> None:
-    """Both UIs share settings.json; saving one must not drop the other's key."""
+    assert client.put("/api/settings", json={"allow_network": True}).status_code == 200
+
+    saved = json.loads((tmp_path / "settings.json").read_text(encoding="utf-8"))
+    assert saved["allow_network"] is True
+    assert client.get("/api/settings").get_json()["allow_network"] is True
+
+
+def test_web_ui_settings_keep_keys_they_do_not_own(client: Any, tmp_path: Path) -> None:
+    """Both UIs share settings.json; saving one must not drop the other's keys."""
     settings = tmp_path / "settings.json"
-    settings.write_text(json.dumps({"allow_network": True}), encoding="utf-8")
+    settings.write_text(json.dumps({"desktop_only": "kept"}), encoding="utf-8")
 
     assert client.put("/api/settings", json={"outputs_keep": 3}).status_code == 200
 
     saved = json.loads(settings.read_text(encoding="utf-8"))
-    assert saved == {"allow_network": True, "outputs_keep": 3}
-    # Still not one of the web UI's own settings.
+    assert saved == {"desktop_only": "kept", "outputs_keep": 3}
     assert client.get("/api/settings").get_json() == {"outputs_keep": 3}
+
+
+@pytest.mark.parametrize(
+    ("cli_host", "allow_network", "expected"),
+    [
+        (None, False, "127.0.0.1"),
+        (None, True, "0.0.0.0"),
+        ("127.0.0.1", True, "127.0.0.1"),  # --host wins over the setting
+        ("0.0.0.0", False, "0.0.0.0"),
+    ],
+)
+def test_listen_host_follows_the_setting_unless_host_is_given(
+    web: ModuleType, client: Any, cli_host: str | None, allow_network: bool, expected: str
+) -> None:
+    client.put("/api/settings", json={"allow_network": allow_network})
+    assert web.listen_host(cli_host) == expected
+
+
+def test_network_status_is_unknown_when_no_host_said_where_it_listens(client: Any) -> None:
+    data = client.get("/api/network").get_json()
+    assert data == {"allow_network": False, "listening_on_network": None, "network_url": None}
+
+
+def test_network_status_on_loopback_has_no_address(web: ModuleType, client: Any) -> None:
+    client.put("/api/settings", json={"allow_network": True})
+    web.set_listen_address("127.0.0.1", 8766)
+
+    data = client.get("/api/network").get_json()
+    # Saved but not applied: the page asks for a restart.
+    assert data == {"allow_network": True, "listening_on_network": False, "network_url": None}
+
+
+def test_network_status_gives_the_address_other_devices_use(
+    web: ModuleType, client: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(lan, "lan_address", lambda: "192.168.1.20")
+    client.put("/api/settings", json={"allow_network": True})
+    web.set_listen_address("0.0.0.0", 8766)
+
+    data = client.get("/api/network").get_json()
+    assert data == {
+        "allow_network": True,
+        "listening_on_network": True,
+        "network_url": "http://192.168.1.20:8766",
+    }
+
+
+def test_network_status_without_a_network_address(
+    web: ModuleType, client: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(lan, "lan_address", lambda: None)
+    web.set_listen_address("0.0.0.0", 8766)
+
+    data = client.get("/api/network").get_json()
+    assert data["listening_on_network"] is True
+    assert data["network_url"] is None

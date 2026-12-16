@@ -578,7 +578,7 @@ class PyStereoQtWindow(QMainWindow):
         self._show_server_running(allow_network)
 
         def _run_server() -> None:
-            from app import app, force_service_enabled, set_gui_log_sink
+            from app import app, force_service_enabled, set_gui_log_sink, set_listen_address
 
             set_gui_log_sink(lambda msg: self._bridge.server_log.emit(msg))
             # The user pressed "Start server": that is the opt-in.
@@ -593,6 +593,8 @@ class PyStereoQtWindow(QMainWindow):
                 flask.cli.show_server_banner = lambda *a, **kw: None  # type: ignore[method-assign]
             except Exception:
                 pass
+            # So the web UI, opened on this server, says who can connect.
+            set_listen_address(host, SERVER_PORT)
             app.run(host=host, port=SERVER_PORT, debug=False, threaded=True)
 
         self._srv_thread = threading.Thread(target=_run_server, daemon=True)

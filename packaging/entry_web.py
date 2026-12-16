@@ -18,10 +18,22 @@ def main() -> None:
     # pystereo_core and werkzeug record - stderr is /dev/null in a windowed
     # app, so the log file held nothing but "pystereo-web" lines.
     from pystereo_core._version import __version__
-    from app import LOGGER, OUTPUTS_DIR, app
+    from app import (
+        LOGGER,
+        OUTPUTS_DIR,
+        app,
+        listen_host,
+        log_network_url,
+        set_listen_address,
+    )
 
     parser = argparse.ArgumentParser(description="PyStereo web server")
-    parser.add_argument("--host", default="127.0.0.1", help="Bind address (default: 127.0.0.1)")
+    parser.add_argument(
+        "--host",
+        default=None,
+        help="Bind address (default: 127.0.0.1, or 0.0.0.0 when other devices "
+        "on the network are allowed to connect)",
+    )
     parser.add_argument("--port", type=int, default=8766, help="Port (default: 8766)")
     parser.add_argument(
         "--headless",
@@ -34,15 +46,18 @@ def main() -> None:
         help="Show the launch dialog but do not open the browser automatically",
     )
     args = parser.parse_args()
+    args.host = listen_host(args.host)
 
     OUTPUTS_DIR.mkdir(parents=True, exist_ok=True)
     LOGGER.info("PyStereo web %s - http://%s:%d", __version__, args.host, args.port)
+    log_network_url(args.host, args.port)
     from app import WEB_LOG_PATH
 
     if WEB_LOG_PATH is not None:
         LOGGER.info("Log file: %s", WEB_LOG_PATH)
 
     def _start_server() -> None:
+        set_listen_address(args.host, args.port)
         app.run(host=args.host, port=args.port, debug=False, threaded=True)
 
     if args.headless:
