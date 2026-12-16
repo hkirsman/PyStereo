@@ -182,18 +182,34 @@ def test_listen_host_follows_the_setting_unless_host_is_given(
     assert web.listen_host(cli_host) == expected
 
 
-def test_network_status_is_unknown_when_no_host_said_where_it_listens(client: Any) -> None:
-    data = client.get("/api/network").get_json()
-    assert data == {"allow_network": False, "listening_on_network": None, "network_url": None}
+def test_network_status_is_unknown_when_no_host_said_where_it_listens(
+    client: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(lan, "lan_address", lambda: "192.168.1.20")
+    data = client.get("/api/network", environ_overrides={"SERVER_PORT": "8777"}).get_json()
+    # The port the page was served on, since nothing else says.
+    assert data == {
+        "allow_network": False,
+        "listening_on_network": None,
+        "network_url": "http://192.168.1.20:8777",
+    }
 
 
-def test_network_status_on_loopback_has_no_address(web: ModuleType, client: Any) -> None:
+def test_network_status_gives_the_address_before_the_restart_applies_it(
+    web: ModuleType, client: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(lan, "lan_address", lambda: "192.168.1.20")
     client.put("/api/settings", json={"allow_network": True})
     web.set_listen_address("127.0.0.1", 8766)
 
     data = client.get("/api/network").get_json()
-    # Saved but not applied: the page asks for a restart.
-    assert data == {"allow_network": True, "listening_on_network": False, "network_url": None}
+    # Saved but not applied: the page asks for a restart and shows the
+    # address other devices will use after it.
+    assert data == {
+        "allow_network": True,
+        "listening_on_network": False,
+        "network_url": "http://192.168.1.20:8766",
+    }
 
 
 def test_network_status_gives_the_address_other_devices_use(

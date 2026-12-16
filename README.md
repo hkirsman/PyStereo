@@ -129,10 +129,10 @@ By default the server only accepts connections from this computer. To use
 it from a phone or another computer on the same network, turn on **Allow
 other devices on this network to connect**:
 
-- **Web UI:** under "Integration service". It applies the next time
-  PyStereo starts (`python app.py` again); until then the panel says a
-  restart is needed. After the restart the panel shows the address for
-  other devices, for example `http://192.168.1.20:8766`.
+- **Web UI:** under "Integration service". Once ticked, the panel shows
+  the address for other devices, for example `http://192.168.1.20:8766`.
+  It applies the next time PyStereo starts (`python app.py` again); until
+  then the panel says a restart is needed.
 - **Desktop GUI:** below "Start server", before pressing it. While the
   server runs, the GUI shows the same address next to the local one.
   Restart PyStereo to change the setting after the server has started.

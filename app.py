@@ -530,23 +530,23 @@ def api_network() -> Any:
 
     ``allow_network`` is the saved setting, ``listening_on_network`` what the
     running server does (None when unknown); they differ until a restart.
+    ``network_url`` is this computer's address whenever it has one, so the
+    page can show it before the restart that makes it work.
     """
     from pystereo_core.lan import LOOPBACK_HOST, lan_address
 
     allow = _setting_bool(_load_user_settings(), "allow_network")
     listening: bool | None = None
-    network_url: str | None = None
     if _listen_address is not None:
         host, port = _listen_address
         listening = host not in (LOOPBACK_HOST, "localhost", "::1")
-        if listening:
-            address = lan_address()
-            if address is not None:
-                network_url = f"http://{address}:{port}"
+    else:
+        port = int(request.environ.get("SERVER_PORT") or 8766)
+    address = lan_address()
     return jsonify({
         "allow_network": allow,
         "listening_on_network": listening,
-        "network_url": network_url,
+        "network_url": f"http://{address}:{port}" if address else None,
     })
 
 

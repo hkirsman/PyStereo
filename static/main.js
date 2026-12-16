@@ -502,28 +502,24 @@ async function loadSettings() {
 // -- Other devices on the network -------------------------------------------
 
 function renderNetwork(n) {
-  // null: started some other way, so the page cannot tell who can connect.
+  // listening_on_network: null when the page cannot tell (started some
+  // other way); otherwise it differs from the setting until a restart.
   const listening = n.listening_on_network;
-  networkUrl.hidden = true;
-  if (listening == null) {
-    networkNote.textContent = n.allow_network ? "On." : "Off by default.";
-    return;
-  }
-  if (n.allow_network !== listening) {
-    networkNote.textContent = "Quit PyStereo and start it again to apply this.";
-    return;
-  }
-  if (!listening) {
-    networkNote.textContent = "Off by default.";
-    return;
-  }
-  if (!n.network_url) {
+  const pending = listening != null && n.allow_network !== listening;
+  const showUrl = n.allow_network && !!n.network_url;
+  networkUrl.textContent = showUrl ? n.network_url : "";
+  networkUrl.hidden = !showUrl;
+  if (n.allow_network && !n.network_url) {
     networkNote.textContent = "No network address found - connect this computer to Wi-Fi or Ethernet.";
-    return;
+  } else if (pending && n.allow_network) {
+    networkNote.textContent = "Quit PyStereo and start it again to apply this. Other devices will then use:";
+  } else if (pending) {
+    networkNote.textContent = "Quit PyStereo and start it again to apply this.";
+  } else if (n.allow_network) {
+    networkNote.textContent = "On. Other devices use this address:";
+  } else {
+    networkNote.textContent = "Off by default.";
   }
-  networkNote.textContent = "On. Other devices use this address:";
-  networkUrl.textContent = n.network_url;
-  networkUrl.hidden = false;
 }
 
 async function loadNetwork() {
