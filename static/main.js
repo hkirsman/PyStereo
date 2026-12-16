@@ -45,6 +45,9 @@ const outputsKeepInput = $("#outputsKeepInput");
 const sharpIdleInput = $("#sharpIdleInput");
 const serviceEnabledCheck = $("#serviceEnabledCheck");
 const serviceUrl = $("#serviceUrl");
+const allowNetworkCheck = $("#allowNetworkCheck");
+const networkNote = $("#networkNote");
+const networkUrl = $("#networkUrl");
 const cacheSharpPath = $("#cacheSharpPath");
 const cacheOutputsPath = $("#cacheOutputsPath");
 let lastCacheStats = null;
@@ -446,6 +449,7 @@ function saveSettings() {
       method: methodSelect.value,
       disable_cache: disableCacheCheck.checked,
       service_enabled: serviceEnabledCheck.checked,
+      allow_network: allowNetworkCheck.checked,
     };
     // Only send cache limits once they have been populated from the server,
     // so an early save cannot overwrite them with blanks.
@@ -466,6 +470,7 @@ function saveSettings() {
       });
       // Limits apply immediately (pruning) - reflect the new sizes.
       loadCacheStats();
+      loadNetwork();
     } catch {
       // Best-effort persistence
     }
@@ -486,10 +491,43 @@ async function loadSettings() {
     else if (methodSelect.options.length) methodSelect.value = defaultMethodName;
     disableCacheCheck.checked = !!s.disable_cache;
     serviceEnabledCheck.checked = !!s.service_enabled;
+    allowNetworkCheck.checked = !!s.allow_network;
     updateMethodInfo();
     updateDepthDownloadBtn();
   } catch {
     // Use defaults
+  }
+}
+
+// -- Other devices on the network -------------------------------------------
+
+function renderNetwork(n) {
+  // listening_on_network: null when the page cannot tell (started some
+  // other way); otherwise it differs from the setting until a restart.
+  const listening = n.listening_on_network;
+  const pending = listening != null && n.allow_network !== listening;
+  const showUrl = n.allow_network && !!n.network_url;
+  networkUrl.textContent = showUrl ? n.network_url : "";
+  networkUrl.hidden = !showUrl;
+  if (n.allow_network && !n.network_url) {
+    networkNote.textContent = "No network address found - connect this computer to Wi-Fi or Ethernet.";
+  } else if (pending && n.allow_network) {
+    networkNote.textContent = "Quit PyStereo and start it again to apply this. Other devices will then use:";
+  } else if (pending) {
+    networkNote.textContent = "Quit PyStereo and start it again to apply this.";
+  } else if (n.allow_network) {
+    networkNote.textContent = "On. Other devices use this address:";
+  } else {
+    networkNote.textContent = "Off by default.";
+  }
+}
+
+async function loadNetwork() {
+  try {
+    const res = await fetch("/api/network");
+    if (res.ok) renderNetwork(await res.json());
+  } catch {
+    // Leave the note as it is
   }
 }
 
@@ -613,6 +651,7 @@ for (const input of [sharpCacheMaxInput, outputsKeepInput, sharpIdleInput]) {
 
 disableCacheCheck.addEventListener("change", saveSettings);
 serviceEnabledCheck.addEventListener("change", saveSettings);
+allowNetworkCheck.addEventListener("change", saveSettings);
 serviceUrl.textContent = "POST " + window.location.origin + "/transform\nGET  " + window.location.origin + "/health";
 
 maxDimSlider.addEventListener("input", () => {
@@ -1240,6 +1279,7 @@ async function init() {
   await loadMethods();
   await loadDepthModels();
   await loadSettings();
+  loadNetwork();
   await loadCacheStats();
   await pollModelStatus();
 }

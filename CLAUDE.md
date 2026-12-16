@@ -42,6 +42,15 @@ setting `service_enabled`, `PYSTEREO_SERVICE=1`, or the desktop GUI's
 
 Headless: `python app.py --host 127.0.0.1 --port 8766`
 
+Other devices on the network: "Allow other devices on this network to
+connect" (`allow_network` in `settings.json`, in the web UI's Integration
+service panel and the desktop GUI) binds `0.0.0.0` instead of `127.0.0.1` at
+the next server start; `--host` overrides it (`app.listen_host`). Every host
+that calls `app.run` reports its address with `app.set_listen_address`, so
+`GET /api/network` can say whether a restart is pending and give the
+computer's address (`pystereo_core/lan.py`). The web UI and the GUI share
+`settings.json`, so each keeps the other's keys when it saves.
+
 ## Testing
 
 ```bash
@@ -51,7 +60,7 @@ Headless: `python app.py --host 127.0.0.1 --port 8766`
 .venv/bin/python3 -m pytest tests/test_transform_depth.py  # one file
 ```
 
-Tests live in `tests/`. All but `tests/test_models.py` need no weights, GPU or network: models are replaced by stand-ins (`tests/test_transform_depth.py` shows how). Expected: 227 passed with `-m "not model"`.
+Tests live in `tests/`. All but `tests/test_models.py` need no weights, GPU or network: models are replaced by stand-ins (`tests/test_transform_depth.py` shows how). Expected: 250 passed with `-m "not model"` (one skips where the computer's firewall blocks incoming connections to Python, as macOS can).
 
 - `tests/test_models.py` (marker `model`) runs the real models through `/transform`: a stereo pair from `per_eye_inpaint` and `sharp_splat`, the depth map from each Depth Anything size, and SHARP's `X-Result-Cached: 1` on a second run. Each test skips, naming what is missing, when its weights (or, with the weights there, its packages or `ml-sharp`) are not there; nothing is downloaded.
 - CI (`.github/workflows/tests.yml`) runs `pytest -rs` on every pull request and push to main with only `requirements-ci.txt` and a CPU-only PyTorch, so the model tests skip there. A quick test that needs a package outside that list fails in CI: add the package to `requirements-ci.txt` if it is small, or make it a model test.

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import logging
-import os
 import queue
 import sys
 import threading
@@ -38,34 +37,40 @@ IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".heic", ".heif", ".webp", ".tiff", ".tif
 
 _SETTINGS_KEYS = frozenset({
     "depth_model", "max_dim", "method",
+    # Bind the server to every interface, not only this computer.
+    "allow_network",
 })
+
+SERVER_PORT = 8766
 
 
 def _settings_path() -> Path:
-    root = Path(__file__).resolve().parent.parent
+    """The same file ``app.py`` uses, so both UIs share their settings."""
     if getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS"):
-        if sys.platform == "darwin":
-            return Path.home() / "Library" / "Application Support" / "PyStereo" / "settings.json"
-        local = os.environ.get("LOCALAPPDATA") if sys.platform == "win32" else None
-        if local:
-            return Path(local) / "PyStereo" / "settings.json"
-        return root / "settings.json"
-    return root / "settings.json"
+        from pystereo_core.logging_config import pystereo_data_dir
+
+        return pystereo_data_dir() / "settings.json"
+    return Path(__file__).resolve().parent.parent / "settings.json"
 
 
-def _load_settings() -> dict[str, Any]:
+def _read_settings_file() -> dict[str, Any]:
     p = _settings_path()
     if not p.is_file():
         return {}
     try:
         raw = json.loads(p.read_text(encoding="utf-8"))
-        return {k: v for k, v in raw.items() if k in _SETTINGS_KEYS}
     except Exception:
         return {}
+    return raw if isinstance(raw, dict) else {}
+
+
+def _load_settings() -> dict[str, Any]:
+    return {k: v for k, v in _read_settings_file().items() if k in _SETTINGS_KEYS}
 
 
 def _save_settings(data: dict[str, Any]) -> None:
-    merged = _load_settings()
+    # Start from the whole file: the web UI keeps its own keys in it too.
+    merged = _read_settings_file()
     merged.update({k: v for k, v in data.items() if k in _SETTINGS_KEYS})
     p = _settings_path()
     p.parent.mkdir(parents=True, exist_ok=True)
@@ -78,6 +83,7 @@ class _Bridge(QObject):
     job_finished = Signal(object)
     server_log = Signal(str)
     model_status = Signal(object)
+    server_stopped = Signal(str)
 
 
 def _scan_images(root: Path, recursive: bool) -> list[Path]:
@@ -111,6 +117,7 @@ class PyStereoQtWindow(QMainWindow):
         self._bridge.job_finished.connect(self._on_job_done, Qt.QueuedConnection)
         self._bridge.server_log.connect(self._on_server_log, Qt.QueuedConnection)
         self._bridge.model_status.connect(self._on_model_status, Qt.QueuedConnection)
+        self._bridge.server_stopped.connect(self._on_server_stopped, Qt.QueuedConnection)
 
         central = QWidget()
         self.setCentralWidget(central)
@@ -215,10 +222,21 @@ class PyStereoQtWindow(QMainWindow):
         srv_row.addWidget(self._srv_btn)
         self._srv_label = QLabel("Server stopped")
         self._srv_label.setStyleSheet("color: #666;")
+        self._srv_label.setWordWrap(True)
+        self._srv_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         srv_row.addWidget(self._srv_label, stretch=1)
         layout.addLayout(srv_row)
+        self._network_chk = QCheckBox("Allow other devices on this network to connect")
+        self._network_tip = (
+            "Off: only programs on this computer can reach the server. "
+            "On: phones and other computers on the same network can too - "
+            "turn it on only on a network you trust."
+        )
+        self._network_chk.setToolTip(self._network_tip)
+        layout.addWidget(self._network_chk)
         self._srv_thread: threading.Thread | None = None
         self._srv_running = False
+        self._srv_allow_network = False
 
         # Progress
         layout.addWidget(QLabel("Progress"))
@@ -239,6 +257,7 @@ class PyStereoQtWindow(QMainWindow):
         self._depth_model_combo.currentIndexChanged.connect(self._on_setting_changed)
         self._method_combo.currentIndexChanged.connect(self._on_setting_changed)
         self._max_dim_spin.valueChanged.connect(self._on_setting_changed)
+        self._network_chk.toggled.connect(self._on_setting_changed)
         self._model_timer = QTimer(self)
         self._model_timer.timeout.connect(self._poll_model)
         self._model_timer.start(1500)
@@ -259,12 +278,14 @@ class PyStereoQtWindow(QMainWindow):
             idx = self._method_combo.findData(s["method"])
             if idx >= 0:
                 self._method_combo.setCurrentIndex(idx)
+        self._network_chk.setChecked(s.get("allow_network") is True)
 
     def _on_setting_changed(self) -> None:
         _save_settings({
             "depth_model": self._depth_model_combo.currentData() or "small",
             "max_dim": self._max_dim_spin.value(),
             "method": self._method_combo.currentData() or "",
+            "allow_network": self._network_chk.isChecked(),
         })
 
     def _populate_methods(self) -> None:
@@ -528,14 +549,35 @@ class PyStereoQtWindow(QMainWindow):
             self._srv_btn.setText("Start server")
             return
 
-        self._srv_running = True
-        self._srv_btn.setText("Stop server")
-        self._srv_label.setText("Server running at http://127.0.0.1:8766")
-        self._srv_label.setStyleSheet("color: #4a4;")
-        self._log_line("Starting server on http://127.0.0.1:8766 ...")
+        from pystereo_core.lan import bind_host
+        from pystereo_core.web_launch_dialog import browser_url, port_is_free
+
+        if self._srv_thread is not None:
+            # "Stop server" only relabels: the first server never stopped,
+            # so show it as running again instead of binding the port twice.
+            self._show_server_running(self._srv_allow_network)
+            return
+
+        allow_network = self._network_chk.isChecked()
+        host = bind_host(allow_network)
+        if not port_is_free(host, SERVER_PORT):
+            self._srv_label.setText(
+                f"Port {SERVER_PORT} is already in use. Quit the other "
+                "PyStereo, then try again."
+            )
+            self._srv_label.setStyleSheet("color: #b42318;")
+            return
+
+        self._srv_allow_network = allow_network
+        # The server cannot be stopped without quitting (see above), so the
+        # address it listens on is fixed until the app restarts.
+        self._network_chk.setEnabled(False)
+        self._network_chk.setToolTip("Restart PyStereo to change this.")
+        self._log_line(f"Starting server on {browser_url(host, SERVER_PORT)} ...")
+        self._show_server_running(allow_network)
 
         def _run_server() -> None:
-            from app import app, force_service_enabled, set_gui_log_sink
+            from app import app, force_service_enabled, set_gui_log_sink, set_listen_address
 
             set_gui_log_sink(lambda msg: self._bridge.server_log.emit(msg))
             # The user pressed "Start server": that is the opt-in.
@@ -550,10 +592,51 @@ class PyStereoQtWindow(QMainWindow):
                 flask.cli.show_server_banner = lambda *a, **kw: None  # type: ignore[method-assign]
             except Exception:
                 pass
-            app.run(host="127.0.0.1", port=8766, debug=False, threaded=True)
+            # So the web UI, opened on this server, says who can connect.
+            set_listen_address(host, SERVER_PORT)
+            try:
+                app.run(host=host, port=SERVER_PORT, debug=False, threaded=True)
+            except SystemExit:
+                # werkzeug's answer to a port it cannot bind: sys.exit(1).
+                self._bridge.server_stopped.emit(
+                    f"port {SERVER_PORT} is already in use. Quit the other "
+                    "PyStereo, then try again."
+                )
+                return
+            except Exception as exc:  # noqa: BLE001 - shown to the user
+                logger.exception("Server failed")
+                self._bridge.server_stopped.emit(str(exc) or type(exc).__name__)
+                return
+            # app.run only returns when the server is gone.
+            self._bridge.server_stopped.emit("")
 
         self._srv_thread = threading.Thread(target=_run_server, daemon=True)
         self._srv_thread.start()
+
+    def _on_server_stopped(self, error: str) -> None:
+        """The server thread ended: let the user start it again."""
+        self._srv_thread = None
+        self._srv_running = False
+        self._srv_btn.setText("Start server")
+        self._network_chk.setEnabled(True)
+        self._network_chk.setToolTip(self._network_tip)
+        message = f"Server stopped: {error}" if error else "Server stopped"
+        self._srv_label.setText(message)
+        self._srv_label.setStyleSheet("color: #b42318;")
+        self._log_line(message)
+
+    def _show_server_running(self, allow_network: bool) -> None:
+        from pystereo_core.lan import lan_address, running_message
+
+        self._srv_running = True
+        self._srv_btn.setText("Stop server")
+        # Looked up each time: the computer may have joined another network.
+        address = lan_address() if allow_network else None
+        message = running_message(SERVER_PORT, allow_network=allow_network, address=address)
+        self._srv_label.setText(message)
+        self._srv_label.setStyleSheet("color: #4a4;")
+        if allow_network:
+            self._log_line(message)
 
     def _on_server_log(self, msg: str) -> None:
         self._log_line(msg)
