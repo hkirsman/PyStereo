@@ -105,7 +105,9 @@ clamped to 2 mm - 0.5 m. SHARP's depth scale is only a guess, but the target
 is measured in pixels of the result, so that error cancels out. A photo
 with no measurable depth range keeps the default baseline. The depth-map
 methods scale their disparity so the 2nd to 98th percentile of the depth
-map spans the target. The log names the target, the measured depths, the
+map spans the target; a nearly flat map (a span under 5% of the depth
+range) is scaled as if it spanned 5%, so noise is not stretched into
+depth. The log names the target, the measured depths, the
 baseline and the resulting spread. The web UI's "Parallax" setting sends
 the same field with its own runs.
 

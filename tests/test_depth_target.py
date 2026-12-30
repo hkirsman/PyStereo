@@ -64,7 +64,7 @@ def _transform(client: Any, **fields: str) -> Any:
 
 
 @pytest.mark.parametrize(
-    "value", ["0", "0.0009", "0.1001", "0.5", "-0.01", "abc", "1,5", "nan", "inf"],
+    "value", ["", "  ", "0", "0.0009", "0.1001", "0.5", "-0.01", "abc", "1,5", "nan", "inf"],
 )
 def test_a_value_out_of_range_or_unparseable_answers_400(
     pipeline: FakePipeline, client: Any, value: str,

@@ -947,13 +947,13 @@ DEPTH_TARGET_ERROR = (
 def _parse_depth_target(raw: str | None) -> tuple[float | None, str | None]:
     """``(depth_target, error)`` from the form field.
 
-    Absent or blank gives ``(None, None)``: each method keeps its own depth.
-    A value that does not parse or lies outside 0.001 - 0.1 gives the error
-    message to answer 400 with.
+    Absent gives ``(None, None)``: each method keeps its own depth. A value
+    that is blank, does not parse or lies outside 0.001 - 0.1 gives the
+    error message to answer 400 with.
     """
-    text = (raw or "").strip()
-    if not text:
+    if raw is None:
         return None, None
+    text = raw.strip()
     try:
         value = float(text)
     except ValueError:
