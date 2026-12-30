@@ -489,7 +489,7 @@ async function loadSettings() {
     disableCacheCheck.checked = !!s.disable_cache;
     if (typeof s.depth_target === "string") {
       const known = [...parallaxSelect.options].some((o) => o.value === s.depth_target);
-      parallaxSelect.value = known ? s.depth_target : "";
+      parallaxSelect.value = known ? s.depth_target : "0.03";
     }
     serviceEnabledCheck.checked = !!s.service_enabled;
     updateMethodInfo();
@@ -893,7 +893,7 @@ btnGenerate.addEventListener("click", async () => {
   form.append("max_dim", maxDimSlider.value);
   form.append("depth_model", depthModel);
   form.append("disable_cache", disableCacheCheck.checked ? "1" : "0");
-  if (parallaxSelect.value) form.append("depth_target", parallaxSelect.value);
+  form.append("depth_target", parallaxSelect.value);
 
   try {
     const res = await fetch("/api/generate", { method: "POST", body: form });
