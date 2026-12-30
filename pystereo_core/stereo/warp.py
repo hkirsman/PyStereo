@@ -58,6 +58,31 @@ def adaptive_max_disparity(
     return width * ratio
 
 
+#: Smallest normalised depth span target_max_disparity divides by, so a
+#: nearly flat depth map is not stretched without limit.
+MIN_DEPTH_SPAN = 0.05
+
+
+def target_max_disparity(
+    depth_f32: np.ndarray, width: int, depth_target: float,
+) -> float:
+    """Max separation (px) that spreads near to far over ``depth_target``.
+
+    Each eye shifts by ``depth * max_disp / 2`` in opposite directions, so
+    two depths ``d_far < d_near`` end up ``max_disp * (d_near - d_far)``
+    apart. With the 2nd and 98th percentiles as far and near (so a few
+    stray pixels do not decide), this returns the ``max_disp`` that makes
+    that spread ``depth_target * width``.
+    """
+    if depth_f32.dtype == np.uint8:
+        depth_norm = depth_f32.astype(np.float32) / 255.0
+    else:
+        depth_norm = depth_f32
+    lo, hi = np.percentile(depth_norm, [2.0, 98.0])
+    span = max(MIN_DEPTH_SPAN, float(hi - lo))
+    return depth_target * width / span
+
+
 def dilate_occlusion_mask(mask: np.ndarray, pixels: int) -> np.ndarray:
     """Expand hole mask so inpainting covers edge halos."""
     if pixels <= 0:

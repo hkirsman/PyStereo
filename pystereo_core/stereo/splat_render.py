@@ -15,7 +15,12 @@ import cv2
 import numpy as np
 import torch
 
-from pystereo_core.stereo.notes import converge_distance, depth_to_01, disparity_px
+from pystereo_core.stereo.notes import (
+    converge_distance,
+    depth_to_01,
+    disparity_px,
+    pick_baseline,
+)
 
 R_MAX = 7
 HARD_T = 0.35
@@ -366,6 +371,7 @@ def render_stereo(
     subject_mask: np.ndarray | None,
     photo: np.ndarray | None = None,
     mode: RenderMode = "zbuf",
+    depth_target: float | None = None,
 ) -> dict[str, Any]:
     """Render a stereo pair from a SHARP Gaussian scene.
 
@@ -385,6 +391,10 @@ def render_stereo(
         If ``None``, both eyes are pure splat renders.
     mode:
         Compositing rule, see :meth:`SharpScene.render`.
+    depth_target:
+        Wanted nearest-to-far disparity as a share of one eye's width. When
+        given, *baseline_m* is only the fallback: the baseline is picked
+        per photo by :func:`notes.pick_baseline` from the centre depth.
 
     Returns
     -------
@@ -397,6 +407,9 @@ def render_stereo(
     c_rgb, d0, _ = scene.render(0.0, 0.0, mode=mode)
     if converge_m is None:
         converge_m = converge_distance(d0, subject_mask)
+    baseline_m, target_notes = pick_baseline(
+        d0, f, scene.width, depth_target, baseline_m,
+    )
 
     shift = f * baseline_m / (2 * converge_m)
     l_rgb, l_d, l_h = scene.render(-baseline_m / 2, -shift, mode=mode)
@@ -436,6 +449,7 @@ def render_stereo(
                 "disp_px_far": disparity_px(f, baseline_m, zf, converge_m),
                 "splat_filled_pct_left": round(float((l_h > 0).mean() * 100), 2),
                 "splat_filled_pct_right": round(float((r_h > 0).mean() * 100), 2),
+                **target_notes,
             },
         }
 
@@ -456,5 +470,6 @@ def render_stereo(
             "disp_px_far": disparity_px(f, baseline_m, zf, converge_m),
             "hole_pct_left": round(float((l_h > 0).mean() * 100), 3),
             "hole_pct_right": round(float((r_h > 0).mean() * 100), 3),
+            **target_notes,
         },
     }

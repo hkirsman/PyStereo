@@ -5,9 +5,13 @@ Torch-free on purpose: ``taichi_full`` keeps torch out of its render path.
 
 from __future__ import annotations
 
+import logging
 import math
+from dataclasses import dataclass
 
 import numpy as np
+
+logger = logging.getLogger(__name__)
 
 #: Convergence to fall back on when the depth buffer offers nothing usable.
 DEFAULT_CONVERGE_M = 2.0
@@ -68,3 +72,114 @@ def converge_distance(
     else:
         z = default_m
     return z if math.isfinite(z) and z > 0 else default_m
+
+
+#: Range a per-photo baseline is clamped to, in SHARP's (roughly metric)
+#: units. Distant scenes such as aerial shots need the wide end.
+BASELINE_MIN_M = 0.002
+BASELINE_MAX_M = 0.5
+#: Side of the square cells the depth buffer is reduced to before measuring
+#: the depth range: each cell keeps its nearest visible depth.
+DEPTH_CELL_PX = 8
+#: Percentiles of the per-cell nearest depth taken as the nearest subject
+#: and the far background, so a few stray splats do not decide either.
+NEAR_PERCENTILE = 2.0
+FAR_PERCENTILE = 98.0
+
+
+@dataclass(frozen=True)
+class BaselineChoice:
+    """Baseline picked for a requested depth spread, and what it is based on."""
+
+    baseline_m: float
+    near_z: float
+    far_z: float
+    #: Nearest-to-far disparity the chosen baseline gives, in pixels.
+    spread_px: float
+    #: False when the photo had no measurable depth range and the default
+    #: baseline was kept.
+    fitted: bool
+
+
+def depth_range(
+    depth: np.ndarray, cell_px: int = DEPTH_CELL_PX,
+) -> tuple[float, float] | None:
+    """``(near_z, far_z)`` of a rendered depth buffer, or ``None``.
+
+    The buffer is reduced to ``cell_px`` square cells holding their nearest
+    visible depth (NaN and non-positive pixels are holes), then the
+    ``NEAR_PERCENTILE`` / ``FAR_PERCENTILE`` of those cells are taken.
+    """
+    d = np.where(np.isfinite(depth) & (depth > 0), depth, np.inf).astype(np.float64)
+    h, w = d.shape
+    hp, wp = -(-h // cell_px) * cell_px, -(-w // cell_px) * cell_px
+    padded = np.full((hp, wp), np.inf)
+    padded[:h, :w] = d
+    cells = padded.reshape(hp // cell_px, cell_px, wp // cell_px, cell_px).min(axis=(1, 3))
+    cells = cells[np.isfinite(cells)]
+    if cells.size == 0:
+        return None
+    near = float(np.percentile(cells, NEAR_PERCENTILE))
+    far = float(np.percentile(cells, FAR_PERCENTILE))
+    return near, far
+
+
+def baseline_for_depth_target(
+    depth: np.ndarray,
+    f_px: float,
+    width: int,
+    depth_target: float,
+    default_m: float,
+) -> BaselineChoice:
+    """Baseline that spreads nearest subject to far background over the target.
+
+    *depth_target* is the wanted nearest-to-far disparity as a share of one
+    eye's *width*. The spread is ``f_px * B * (1/near_z - 1/far_z)``, so
+    ``B = depth_target * width / (f_px * (1/near_z - 1/far_z))``, clamped to
+    ``BASELINE_MIN_M`` - ``BASELINE_MAX_M``. Convergence shifts both eyes
+    and leaves the spread alone. A photo with no measurable range
+    (``far_z <= near_z``) keeps *default_m*.
+    """
+    rng = depth_range(depth)
+    if rng is None:
+        return BaselineChoice(default_m, math.nan, math.nan, 0.0, fitted=False)
+    near, far = rng
+    inv_span = 1.0 / near - 1.0 / far if far > near else 0.0
+    if inv_span <= 0 or not math.isfinite(inv_span):
+        return BaselineChoice(
+            default_m, near, far, f_px * default_m * max(inv_span, 0.0), fitted=False,
+        )
+    b = depth_target * width / (f_px * inv_span)
+    b = min(BASELINE_MAX_M, max(BASELINE_MIN_M, b))
+    return BaselineChoice(b, near, far, f_px * b * inv_span, fitted=True)
+
+
+def pick_baseline(
+    depth: np.ndarray,
+    f_px: float,
+    width: int,
+    depth_target: float | None,
+    default_m: float,
+) -> tuple[float, dict[str, float]]:
+    """Baseline to render with, plus notes about how it was chosen.
+
+    Without *depth_target* this is *default_m* and no notes. With one, the
+    choice is logged (target, near_z, far_z, baseline, spread) so a run can
+    be checked from the log.
+    """
+    if depth_target is None:
+        return default_m, {}
+    c = baseline_for_depth_target(depth, f_px, width, depth_target, default_m)
+    logger.info(
+        "depth_target=%.4f (%.1f px of %d): near_z=%.3f far_z=%.3f "
+        "baseline=%.4f%s spread=%.1f px",
+        depth_target, depth_target * width, width, c.near_z, c.far_z,
+        c.baseline_m, "" if c.fitted else " (default, no depth range)",
+        c.spread_px,
+    )
+    return c.baseline_m, {
+        "depth_target": depth_target,
+        "near_z": round(c.near_z, 3),
+        "far_z": round(c.far_z, 3),
+        "spread_px": round(c.spread_px, 1),
+    }

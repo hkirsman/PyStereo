@@ -99,6 +99,19 @@
             <span class="settings-note settings-note-full">Working resolution for depth-map methods: bigger photos are downscaled to this longest side before healing, warping, and inpainting, and each eye comes out at this size. Higher keeps more detail but LaMa inpainting needs far more memory. SHARP methods ignore it and render at the photo's own size.</span>
           </div>
 
+          <div class="settings-row" id="parallaxRow">
+            <span class="settings-label">Parallax</span>
+            <select id="parallaxSelect" class="settings-select" aria-label="Parallax">
+              <option value="" selected>Off (method default)</option>
+              <option value="0.015">1.5% parallax</option>
+              <option value="0.03">3% parallax</option>
+              <option value="0.05">5% parallax</option>
+              <option value="0.07">7% parallax</option>
+              <option value="0.1">10% parallax</option>
+            </select>
+            <span class="settings-note settings-note-full">How far apart the nearest subject and the far background sit in the pair, as a share of one eye's width. About 3% looks natural, 1.5% suits TVs and projectors, up to 10% suits phones. Off keeps each method's own depth.</span>
+          </div>
+
           <div class="settings-row">
             <label class="settings-check" for="disableCacheCheck">
               <input type="checkbox" id="disableCacheCheck" />
