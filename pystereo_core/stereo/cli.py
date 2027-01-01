@@ -63,7 +63,8 @@ def _build_parser() -> argparse.ArgumentParser:
         type=str,
         default=None,
         choices=sorted(available_methods()),
-        help="Stereo method (default: per_eye_inpaint)",
+        help="Stereo method (default: sharp_metal, or per_eye_inpaint "
+        "without the ml-sharp code)",
     )
     parser.add_argument(
         "--no-heal",

@@ -10,8 +10,24 @@ InpaintBackendName = Literal["lama", "opencv", "none", "flux", "aotgan"]
 StereoMethodName = Literal["per_eye_inpaint", "fullres_warp", "bg_plate_fill", "routed_fill", "direct_fill", "clean_fill", "combo_fill", "ldi_inpaint", "iterative_fill", "sharp_splat", "sharp_splat_full", "sharp_detail", "sharp_hires", "sharp_alpha", "sharp_alpha_full", "sharp_alpha_taichi", "sharp_depth", "sharp_mesh", "sharp_metal", "sharp_taichi"]
 DepthModelSize = Literal["small", "base", "large"]
 
-DEFAULT_METHOD: StereoMethodName = "per_eye_inpaint"
+DEFAULT_METHOD: StereoMethodName = "sharp_metal"
+#: Used instead of ``DEFAULT_METHOD`` where the SHARP code is not on disk
+#: (packaged builds and checkouts without the ml-sharp submodule).
+FALLBACK_METHOD: StereoMethodName = "per_eye_inpaint"
 DEFAULT_DEPTH_MODEL: DepthModelSize = "small"
+
+
+def default_method() -> StereoMethodName:
+    """The method to use when none is named: SHARP Metal where SHARP can run.
+
+    SHARP's weights are research-only and never bundled, so a build without
+    the ml-sharp code gets ``FALLBACK_METHOD`` instead of a method that can
+    only fail. With the code there but the weights not yet downloaded, SHARP
+    Metal stays the default and asks for the download like any SHARP method.
+    """
+    from pystereo_core.sharp_imports import is_sharp_code_available
+
+    return DEFAULT_METHOD if is_sharp_code_available() else FALLBACK_METHOD
 
 
 @dataclass(frozen=True)
@@ -82,7 +98,7 @@ class StereoSettings:
         from pystereo_core.stereo.methods import available_methods
 
         method_raw = method or os.environ.get("PYSTEREO_METHOD", "").strip().lower()
-        stereo_method: StereoMethodName = DEFAULT_METHOD
+        stereo_method: StereoMethodName = default_method()
         # The registry, not the Literal above, decides what is selectable so
         # a new method file cannot be missed here.
         if method_raw and method_raw in available_methods():

@@ -270,8 +270,11 @@ weights (Apache 2.0).
 **SHARP methods** skip the depth map: Apple SHARP predicts a 3D Gaussian
 splat of the photo (including a hallucinated layer behind occluders) and
 both eyes are rendered from two virtual cameras 63 mm apart. The SHARP
-weights are research-only (Apple ML Research license) - opt-in, never
-bundled, download shows the license. `sharp_detail` and later keep the
+weights are research-only (Apple ML Research license) - never bundled,
+and the download shows the license. `sharp_metal` is the default method
+wherever the ml-sharp code is there (the UIs, `/transform` without a
+`method`, the CLI); builds without it, such as the packaged apps, default
+to `per_eye_inpaint`. `sharp_detail` and later keep the
 photo's own pixels wherever the original camera saw the surface, so only
 the disocclusion band beside depth edges is generated.
 

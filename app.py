@@ -899,7 +899,7 @@ def api_models_unload() -> Any:
 def api_stereo_methods() -> Any:
     try:
         from pystereo_core.sharp_imports import is_sharp_code_available
-        from pystereo_core.stereo.config import DEFAULT_METHOD
+        from pystereo_core.stereo.config import default_method
         from pystereo_core.stereo.methods import list_methods_for_ui
 
         sharp_code = is_sharp_code_available()
@@ -926,7 +926,7 @@ def api_stereo_methods() -> Any:
                 "label": cls.label,
                 "needs_depth": cls.needs_depth,
                 "deprecated": cls.deprecated,
-                "default": name == DEFAULT_METHOD,
+                "default": name == default_method(),
                 "ui_info": cls.ui_info,
                 "uses_taichi": bool(getattr(cls, "uses_taichi", False)),
                 "uses_metal": bool(getattr(cls, "uses_metal", False)),

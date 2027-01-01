@@ -316,7 +316,9 @@ class PyStereoQtWindow(QMainWindow):
                 cls = methods[name]
                 label = getattr(cls, "label", name)
                 self._method_combo.addItem(label, name)
-            default_idx = self._method_combo.findData("per_eye_inpaint")
+            from pystereo_core.stereo.config import default_method
+
+            default_idx = self._method_combo.findData(default_method())
             if default_idx >= 0:
                 self._method_combo.setCurrentIndex(default_idx)
         except Exception:

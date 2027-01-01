@@ -128,7 +128,8 @@ def _cli_main() -> int:
         "--method",
         type=str,
         default=None,
-        help="Stereo method to use (default: per_eye_inpaint)",
+        help="Stereo method to use (default: sharp_metal, or per_eye_inpaint "
+        "without the ml-sharp code)",
     )
     p.add_argument(
         "--max-dim",

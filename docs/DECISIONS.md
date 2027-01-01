@@ -25,6 +25,14 @@
 
 **Cost:** Each method is a single file (50-300 lines), auto-discovered by the method registry. They add no runtime overhead when not selected and no maintenance burden since they have no reason to change.
 
+## SHARP Metal is the default method (2027-01-01)
+
+**Decision:** `DEFAULT_METHOD` is `sharp_metal` for the web UI, the desktop GUI, `/transform` without a `method` and the CLI. `config.default_method()` returns `per_eye_inpaint` instead when the ml-sharp code is not on disk.
+
+**Context:** Side by side on one photo, SHARP Metal gave the cleanest pair of any method, with one of the fastest render steps (about 2 s for both eyes at 2048x1536). SHARP used to be opt-in because its weights are research-only.
+
+**Why:** The default should be the best result. The license still holds: the weights are never bundled and their download shows the license, so a fresh checkout defaults to a method that asks for that download first. The fallback exists because packaged builds leave ml-sharp out entirely; there a SHARP default could only fail, while `per_eye_inpaint` works. With the code there but no metal-gauss, `sharp_metal` still runs and renders with Taichi.
+
 ## SHARP predictor stays resident between photos (2026-09-02)
 
 **Decision:** Cache the SHARP predictor in a module global after the first prediction and keep it there (`PYSTEREO_SHARP_IDLE_S` sets an idle unload timer; 0, the default, disables it).
