@@ -96,7 +96,7 @@ def _run_batch(
         staticmethod(lambda settings: (pipeline, threading.Lock())),
     )
     w._batch_running = True
-    w._batch_worker([photo], method, 2048, "small", None)
+    w._batch_worker([photo], method, 2048, "small", 0.03, None)
     return pipeline
 
 

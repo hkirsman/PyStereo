@@ -32,7 +32,7 @@ from pystereo_core.stereo.methods import available_methods, get_method
 from pystereo_core.stereo.methods.base import BaseStereoMethod
 from pystereo_core.stereo.segment import ForegroundSegmenter
 from pystereo_core.stereo.timing import record_step
-from pystereo_core.stereo.warp import adaptive_max_disparity
+from pystereo_core.stereo.warp import adaptive_max_disparity, target_max_disparity
 
 logger = logging.getLogger(__name__)
 
@@ -285,14 +285,21 @@ class StereoPipeline:
             if divergence_ratio is not None
             else self.settings.divergence_ratio
         )
-        max_disp = adaptive_max_disparity(
-            depth_f32,
-            rgb_arr.shape[1],
-            base_ratio=ratio,
-            min_ratio=self.settings.min_divergence_ratio,
-            max_ratio=self.settings.max_divergence_ratio,
-            adaptive=self.settings.adaptive_depth,
-        )
+        if self.settings.depth_target is not None:
+            # The caller asked for a spread: it replaces the ratio and its
+            # min/max clamps, which bound a guess, not a request.
+            max_disp = target_max_disparity(
+                depth_f32, rgb_arr.shape[1], self.settings.depth_target,
+            )
+        else:
+            max_disp = adaptive_max_disparity(
+                depth_f32,
+                rgb_arr.shape[1],
+                base_ratio=ratio,
+                min_ratio=self.settings.min_divergence_ratio,
+                max_ratio=self.settings.max_divergence_ratio,
+                adaptive=self.settings.adaptive_depth,
+            )
         logger.info(
             "Stereo [%s]: %.1f px disp (%.2f%% of width), inpaint=%s, heal=%s",
             method_name,

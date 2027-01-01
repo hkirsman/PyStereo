@@ -22,6 +22,13 @@ from typing import Literal
 import cv2
 import numpy as np
 
+from pystereo_core.stereo.notes import (
+    DEPTH_CELL_PX,
+    FAR_PERCENTILE,
+    NEAR_PERCENTILE,
+    nearest_per_cell,
+)
+
 logger = logging.getLogger(__name__)
 
 EyeSide = Literal["left", "right"]
@@ -56,6 +63,36 @@ def adaptive_max_disparity(
         ratio = base_ratio
     ratio = max(min_ratio, min(max_ratio, ratio))
     return width * ratio
+
+
+#: Smallest normalised depth span target_max_disparity divides by, so a
+#: nearly flat depth map is not stretched without limit.
+MIN_DEPTH_SPAN = 0.05
+
+
+def target_max_disparity(
+    depth_f32: np.ndarray, width: int, depth_target: float,
+) -> float:
+    """Max separation (px) that spreads near to far over ``depth_target``.
+
+    Each eye shifts by ``depth * max_disp / 2`` in opposite directions, so
+    two depths ``d_far < d_near`` end up ``max_disp * (d_near - d_far)``
+    apart. Near and far are measured as for SHARP's baseline
+    (``notes.depth_range``): the nearest value in each 8 px cell, then its
+    ``FAR_PERCENTILE`` and ``NEAR_PERCENTILE``. This returns the
+    ``max_disp`` that makes that spread ``depth_target * width``.
+    """
+    if depth_f32.dtype == np.uint8:
+        depth_norm = depth_f32.astype(np.float32) / 255.0
+    else:
+        depth_norm = depth_f32
+    cells = nearest_per_cell(depth_norm, DEPTH_CELL_PX, nearer_is_larger=True)
+    if cells.size == 0:
+        return depth_target * width / MIN_DEPTH_SPAN
+    lo = float(np.percentile(cells, 100.0 - FAR_PERCENTILE))
+    hi = float(np.percentile(cells, 100.0 - NEAR_PERCENTILE))
+    span = max(MIN_DEPTH_SPAN, float(hi - lo))
+    return depth_target * width / span
 
 
 def dilate_occlusion_mask(mask: np.ndarray, pixels: int) -> np.ndarray:

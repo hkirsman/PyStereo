@@ -84,6 +84,7 @@ class _FullTaichiBase(_SharpBase):
             converge_m=None,
             subject_mask=subject_mask,
             mode=self._taichi_mode,
+            depth_target=settings.depth_target,
         )
         record_step(intermediates, "Splat render (taichi)", time.perf_counter() - t0)
 

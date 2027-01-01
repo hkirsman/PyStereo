@@ -28,7 +28,7 @@ from PIL import Image
 from pystereo_core.stereo.config import StereoSettings
 from pystereo_core.stereo.inpaint import InpaintBackend
 from pystereo_core.stereo.methods.base import BaseStereoMethod
-from pystereo_core.stereo.notes import converge_distance, depth_to_01
+from pystereo_core.stereo.notes import converge_distance, depth_to_01, pick_baseline
 from pystereo_core.stereo.splat_render import RenderMode
 from pystereo_core.stereo.timing import record_step
 
@@ -96,6 +96,7 @@ class _SharpBase(BaseStereoMethod):
             subject_mask=subject_mask,
             photo=photo,
             mode=self._render_mode,
+            depth_target=settings.depth_target,
         )
         record_step(intermediates, "Splat render", time.perf_counter() - t0)
         if intermediates is not None:
@@ -416,10 +417,13 @@ class SharpTaichiMethod(_SharpBase):
         converge_m = converge_distance(d0, subject_mask)
 
         f = scene.f_px
-        shift = f * BASELINE_M / (2 * converge_m)
+        baseline_m, _ = pick_baseline(
+            d0, f, scene.width, settings.depth_target, BASELINE_M,
+        )
+        shift = f * baseline_m / (2 * converge_m)
 
-        l_proj = scene.project(-BASELINE_M / 2, -shift)
-        r_proj = scene.project(+BASELINE_M / 2, +shift)
+        l_proj = scene.project(-baseline_m / 2, -shift)
+        r_proj = scene.project(+baseline_m / 2, +shift)
 
         l_rgb, l_d, l_h = composite(l_proj)
         r_rgb, r_d, r_h = composite(r_proj)

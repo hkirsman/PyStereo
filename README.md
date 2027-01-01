@@ -77,12 +77,46 @@ headless runs, or with the desktop GUI's "Start server" button. The web UI
 itself never uses these endpoints.
 
 Optional `/transform` form fields: `method`, `depth_model`, `max_dim`
-(processing resolution), `max_pixels` and `no_cache`. `max_pixels` caps the
+(processing resolution), `max_pixels`, `no_cache` and `depth_target`. Form
+fields `/transform` does not know are ignored, not refused. `max_pixels` caps the
 **output** SBS area in pixels - synthesis still runs at full resolution and
 the result is downscaled just before encoding, so callers with a fixed
 display budget (a headset, say) do not receive a 50 MP JPEG they will only
 shrink. `no_cache=1` ignores SHARP predictions cached on disk and runs the
 network again (for timing comparisons); loaded models stay resident.
+
+`depth_target` sets the amount of depth in the pair: how far apart the
+nearest subject and the far background end up, as a share of one eye's
+width. With `0.015` and eyes 4000 px wide they sit 60 px apart in
+disparity. It is the parallax stereo photographers measure: about `0.03`
+looks natural (the "rule of 30"), `0.015` suits large screens such as TVs
+and projectors, and up to `0.1` suits small screens such as phones. Valid
+values run from `0.001` to `0.1`; anything else, or a value that does not
+parse, answers 400. Without it each method keeps its own depth (SHARP's
+fixed 63 mm baseline, the depth-map methods' divergence). It sets the
+spread only, not where the scene sits relative to the frame: a caller that
+places the pair itself still shifts it.
+
+SHARP methods pick the camera baseline per photo: they measure the nearest
+subject and the far background in SHARP's prediction (the 0.5th and 99.5th
+percentile of the nearest depth in 8 px cells, so a stray splat does not
+decide but a small object close to the camera still counts) and solve for
+the baseline that gives the requested spread, with no upper limit, since
+distant scenes such as aerial shots need a wide one. SHARP's depth scale is only a guess, but the target
+is measured in pixels of the result, so that error cancels out. A photo
+with no measurable depth range keeps the default baseline. The depth-map
+methods measure their depth map the same way and scale their disparity so
+that range spans the target; a nearly flat map (a span under 5% of the depth
+range) is scaled as if it spanned 5%, so noise is not stretched into
+depth. The log names the target, the measured depths, the
+baseline and the resulting spread. The web UI and the desktop GUI always
+use it for their own runs, from their shared "Depth" setting (3% unless
+changed); only `/transform` without the field keeps each method's own
+depth.
+
+```bash
+curl -F file=@photo.jpg -F depth_target=0.03 -o stereo.jpg http://127.0.0.1:8766/transform
+```
 
 The stereo pair's answer carries the header `X-Result-Cached`: `1` when the
 SHARP prediction came from the disk cache, `0` otherwise (a new photo, the
