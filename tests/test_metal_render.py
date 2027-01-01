@@ -51,6 +51,21 @@ def test_the_sharp_metal_method_renders_with_metal() -> None:
     assert SharpMetalMethod._render_mode == "metal"
 
 
+@pytest.mark.parametrize("available", [True, False])
+def test_the_method_list_says_whether_metal_can_render(
+    client: Any, metal_state: None, monkeypatch: pytest.MonkeyPatch,
+    available: bool,
+) -> None:
+    _set_available(monkeypatch, available)
+
+    data = client.get("/api/stereo-methods").get_json()
+
+    assert data["metal_render_available"] is available
+    assert SharpMetalMethod.uses_metal
+    for m in data["methods"]:
+        assert m["uses_metal"] is (m["name"] == "sharp_metal")
+
+
 def test_without_metal_gauss_it_falls_back_to_the_taichi_renderer(
     scene: SharpScene, metal_state: None, monkeypatch: pytest.MonkeyPatch,
 ) -> None:

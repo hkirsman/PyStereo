@@ -97,6 +97,7 @@ let depthModelStatus = {};
 let methodMeta = {};
 let defaultMethodName = "per_eye_inpaint";
 let taichiRenderAvailable = false;
+let metalRenderAvailable = false;
 
 function methodOptionLabel(m) {
   let label = m.label;
@@ -111,6 +112,14 @@ function taichiRenderNote(meta) {
     return "Render: Taichi (Metal/GPU).";
   }
   return "Render: torch fallback in this build (same output, slower splat step).";
+}
+
+function metalRenderNote(meta) {
+  if (!meta || !meta.uses_metal) return "";
+  if (metalRenderAvailable) {
+    return "Metal render: available on this machine.";
+  }
+  return "Metal render: not available here - needs Apple Silicon and metal-gauss 0.4 or later, so this method uses the Taichi renderer.";
 }
 
 function refreshMethodOptionLabels() {
@@ -660,7 +669,7 @@ function updateMethodInfo() {
   const method = methodSelect.value || defaultMethodName;
   const meta = methodMeta[method];
   let text = (meta && meta.ui_info) || "";
-  const renderNote = taichiRenderNote(meta);
+  const renderNote = metalRenderNote(meta) || taichiRenderNote(meta);
   if (renderNote) {
     text = text ? `${text}\n\n${renderNote}` : renderNote;
   }
@@ -817,6 +826,9 @@ async function loadMethods() {
     const methods = Array.isArray(data) ? data : data.methods;
     if (typeof data.taichi_render_available === "boolean") {
       taichiRenderAvailable = data.taichi_render_available;
+    }
+    if (typeof data.metal_render_available === "boolean") {
+      metalRenderAvailable = data.metal_render_available;
     }
     if (!Array.isArray(methods) || methods.length === 0) {
       setStatus("No stereo methods available in this build.", false, true);

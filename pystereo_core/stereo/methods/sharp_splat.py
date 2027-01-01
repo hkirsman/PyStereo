@@ -258,6 +258,7 @@ class SharpMetalMethod(_SharpBase):
         "line shows whether Metal or a fallback rendered it."
     )
     _render_mode: ClassVar[RenderMode] = "metal"
+    uses_metal: ClassVar[bool] = True
 
 
 class SharpDepthMethod(_SharpBase):
