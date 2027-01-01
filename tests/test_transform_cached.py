@@ -48,6 +48,7 @@ def _transform(client: Any, **fields: str) -> Any:
 )
 def test_the_answer_says_whether_it_came_from_the_cache(
     service_on: ModuleType, client: Any, monkeypatch: pytest.MonkeyPatch,
+    sharp_weights: None,
     cache: str | None, header: str,
 ) -> None:
     pipeline = FakePipeline(cache)
@@ -63,6 +64,7 @@ def test_the_answer_says_whether_it_came_from_the_cache(
 
 def test_a_request_with_its_own_settings_says_so_too(
     service_on: ModuleType, client: Any, monkeypatch: pytest.MonkeyPatch,
+    sharp_weights: None,
 ) -> None:
     """``max_dim`` gives the request a pipeline of its own."""
     pipeline = FakePipeline("hit")
