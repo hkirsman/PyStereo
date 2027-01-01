@@ -13,6 +13,7 @@ from __future__ import annotations
 import io
 import json
 import logging
+import math
 import os
 import shutil
 import sys
@@ -67,6 +68,9 @@ def _settings_path() -> Path:
 
 _USER_SETTINGS_KEYS = frozenset({
     "depth_model", "max_dim", "method",
+    # Depth choice for the web UI's own runs; /transform never reads it
+    # (an absent depth_target there keeps each method's own depth).
+    "depth_target",
     # Cache & memory (see the "Cache & memory" panel in the web UI)
     "disable_cache", "sharp_cache_max_mb", "outputs_keep", "sharp_idle_s",
     # Integration service (POST /transform for other programs)
@@ -932,6 +936,33 @@ def api_stereo_methods() -> Any:
 # ---------------------------------------------------------------------------
 
 
+DEPTH_TARGET_MIN = 0.001
+DEPTH_TARGET_MAX = 0.1
+DEPTH_TARGET_ERROR = (
+    f"depth_target must be a share of one eye's width from "
+    f"{DEPTH_TARGET_MIN} to {DEPTH_TARGET_MAX}."
+)
+
+
+def _parse_depth_target(raw: str | None) -> tuple[float | None, str | None]:
+    """``(depth_target, error)`` from the form field.
+
+    Absent gives ``(None, None)``: each method keeps its own depth. A value
+    that is blank, does not parse or lies outside 0.001 - 0.1 gives the
+    error message to answer 400 with.
+    """
+    if raw is None:
+        return None, None
+    text = raw.strip()
+    try:
+        value = float(text)
+    except ValueError:
+        return None, DEPTH_TARGET_ERROR
+    if not math.isfinite(value) or not DEPTH_TARGET_MIN <= value <= DEPTH_TARGET_MAX:
+        return None, DEPTH_TARGET_ERROR
+    return value, None
+
+
 @app.route("/transform", methods=["POST"])
 def transform() -> Any:
     """Media service endpoint: JPEG in, SBS JPEG bytes out.
@@ -940,7 +971,9 @@ def transform() -> Any:
     the disk cache, ``0`` otherwise.
 
     With the form field ``output=depth`` the answer is the depth map alone,
-    as a PNG (see :func:`_transform_depth`).
+    as a PNG (see :func:`_transform_depth`). ``depth_target`` asks for the
+    nearest-to-far disparity as a share of one eye's width; form fields this
+    endpoint does not know are ignored.
     """
     if not _service_enabled():
         return jsonify({
@@ -968,6 +1001,12 @@ def transform() -> Any:
             max_pixels = max(0, int(max_pixels_raw))
         except ValueError:
             LOGGER.warning("Ignoring invalid max_pixels %r", max_pixels_raw)
+
+    depth_target, depth_target_error = _parse_depth_target(
+        request.form.get("depth_target"),
+    )
+    if depth_target_error is not None:
+        return jsonify({"error": depth_target_error}), 400
 
     output = (request.form.get("output") or "sbs").strip().lower()
     if output == "depth":
@@ -1016,6 +1055,8 @@ def transform() -> Any:
                     pass
             if _form_flag("no_cache"):
                 overrides["sharp_disk_cache"] = False
+            if depth_target is not None:
+                overrides["depth_target"] = depth_target
 
             # Read back for X-Result-Cached: whether SHARP's prediction came
             # from the disk cache.
@@ -1192,6 +1233,11 @@ def api_generate() -> Any:
     max_dim_raw = (request.form.get("max_dim") or "").strip()
     depth_model = (request.form.get("depth_model") or "small").strip().lower()
     disable_cache = _form_flag("disable_cache")
+    depth_target, depth_target_error = _parse_depth_target(
+        request.form.get("depth_target"),
+    )
+    if depth_target_error is not None:
+        return jsonify({"error": depth_target_error}), 400
 
     effective_method = method_override or _get_pipeline().settings.stereo_method
     gen_needs_depth = True
@@ -1246,6 +1292,8 @@ def api_generate() -> Any:
             # persisted setting only sets the pipeline default for /transform.
             if pipeline.settings.sharp_disk_cache == disable_cache:
                 overrides["sharp_disk_cache"] = not disable_cache
+            if depth_target is not None:
+                overrides["depth_target"] = depth_target
             if overrides:
                 active_pipeline = pipeline.derive(**overrides)
             else:

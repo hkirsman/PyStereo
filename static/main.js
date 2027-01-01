@@ -34,6 +34,7 @@ const maxDimRow = $("#maxDimRow");
 const maxDimSlider = $("#maxDimSlider");
 const maxDimValue = $("#maxDimValue");
 const disableCacheCheck = $("#disableCacheCheck");
+const depthTargetSelect = $("#depthTargetSelect");
 const cacheSharpValue = $("#cacheSharpValue");
 const cacheOutputsValue = $("#cacheOutputsValue");
 const loadedModelsValue = $("#loadedModelsValue");
@@ -445,6 +446,7 @@ function saveSettings() {
       max_dim: parseInt(maxDimSlider.value, 10),
       method: methodSelect.value,
       disable_cache: disableCacheCheck.checked,
+      depth_target: depthTargetSelect.value,
       service_enabled: serviceEnabledCheck.checked,
     };
     // Only send cache limits once they have been populated from the server,
@@ -485,6 +487,10 @@ async function loadSettings() {
     if (s.method && methodMeta[s.method]) methodSelect.value = s.method;
     else if (methodSelect.options.length) methodSelect.value = defaultMethodName;
     disableCacheCheck.checked = !!s.disable_cache;
+    if (typeof s.depth_target === "string") {
+      const known = [...depthTargetSelect.options].some((o) => o.value === s.depth_target);
+      depthTargetSelect.value = known ? s.depth_target : "0.03";
+    }
     serviceEnabledCheck.checked = !!s.service_enabled;
     updateMethodInfo();
     updateDepthDownloadBtn();
@@ -612,6 +618,7 @@ for (const input of [sharpCacheMaxInput, outputsKeepInput, sharpIdleInput]) {
 }
 
 disableCacheCheck.addEventListener("change", saveSettings);
+depthTargetSelect.addEventListener("change", saveSettings);
 serviceEnabledCheck.addEventListener("change", saveSettings);
 serviceUrl.textContent = "POST " + window.location.origin + "/transform\nGET  " + window.location.origin + "/health";
 
@@ -886,6 +893,7 @@ btnGenerate.addEventListener("click", async () => {
   form.append("max_dim", maxDimSlider.value);
   form.append("depth_model", depthModel);
   form.append("disable_cache", disableCacheCheck.checked ? "1" : "0");
+  form.append("depth_target", depthTargetSelect.value);
 
   try {
     const res = await fetch("/api/generate", { method: "POST", body: form });

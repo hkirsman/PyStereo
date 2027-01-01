@@ -46,6 +46,11 @@ class StereoSettings:
     #: the network every time (benchmarking); the resident predictor and the
     #: model weights are unaffected.
     sharp_disk_cache: bool = True
+    #: Wanted nearest-to-far disparity as a share of one eye's width
+    #: (``/transform`` ``depth_target``, 0.001 - 0.1). ``None`` keeps each
+    #: method's own depth: SHARP's fixed baseline, the depth-map methods'
+    #: ``divergence_ratio``.
+    depth_target: float | None = None
 
     def with_method_defaults(self) -> StereoSettings:
         """Return a copy with method-specific overrides applied.

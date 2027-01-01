@@ -37,8 +37,21 @@ logger = logging.getLogger(__name__)
 IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".heic", ".heif", ".webp", ".tiff", ".tif"}
 
 _SETTINGS_KEYS = frozenset({
-    "depth_model", "max_dim", "method",
+    "depth_model", "max_dim", "method", "depth_target",
 })
+
+#: The "Depth" choices, as in the web UI: the spread from the nearest subject
+#: to the far background as a share of one eye's width, saved as the
+#: ``depth_target`` setting both UIs share.
+DEPTH_TARGET_CHOICES: tuple[tuple[str, str], ...] = (
+    ("1.5% (Comfortable)", "0.015"),
+    ("2% (Weak)", "0.02"),
+    ("3% (Average)", "0.03"),
+    ("5% (Strong)", "0.05"),
+    ("7% (Very Strong)", "0.07"),
+    ("9% (Extreme)", "0.09"),
+)
+DEFAULT_DEPTH_TARGET = "0.03"
 
 
 def _settings_path() -> Path:
@@ -180,6 +193,25 @@ class PyStereoQtWindow(QMainWindow):
         row2.addStretch()
         layout.addLayout(row2)
 
+        # Depth row
+        depth_row = QHBoxLayout()
+        depth_row.addWidget(QLabel("Depth"))
+        self._depth_target_combo = QComboBox()
+        for label, value in DEPTH_TARGET_CHOICES:
+            self._depth_target_combo.addItem(label, value)
+        self._depth_target_combo.setCurrentIndex(
+            self._depth_target_combo.findData(DEFAULT_DEPTH_TARGET)
+        )
+        depth_row.addWidget(self._depth_target_combo)
+        depth_note = QLabel(
+            "Nearest subject to far background, as a share of one eye's width. "
+            "3% looks natural, 1.5% suits TVs, higher suits phones."
+        )
+        depth_note.setStyleSheet("color: #666;")
+        depth_note.setWordWrap(True)
+        depth_row.addWidget(depth_note, stretch=1)
+        layout.addLayout(depth_row)
+
         # Output row
         row3 = QHBoxLayout()
         self._output_chk = QCheckBox("Output to folder")
@@ -239,6 +271,7 @@ class PyStereoQtWindow(QMainWindow):
         self._depth_model_combo.currentIndexChanged.connect(self._on_setting_changed)
         self._method_combo.currentIndexChanged.connect(self._on_setting_changed)
         self._max_dim_spin.valueChanged.connect(self._on_setting_changed)
+        self._depth_target_combo.currentIndexChanged.connect(self._on_setting_changed)
         self._model_timer = QTimer(self)
         self._model_timer.timeout.connect(self._poll_model)
         self._model_timer.start(1500)
@@ -259,12 +292,18 @@ class PyStereoQtWindow(QMainWindow):
             idx = self._method_combo.findData(s["method"])
             if idx >= 0:
                 self._method_combo.setCurrentIndex(idx)
+        # A value outside the list (an older choice) falls back to 3%.
+        idx = self._depth_target_combo.findData(str(s.get("depth_target", "")))
+        if idx < 0:
+            idx = self._depth_target_combo.findData(DEFAULT_DEPTH_TARGET)
+        self._depth_target_combo.setCurrentIndex(idx)
 
     def _on_setting_changed(self) -> None:
         _save_settings({
             "depth_model": self._depth_model_combo.currentData() or "small",
             "max_dim": self._max_dim_spin.value(),
             "method": self._method_combo.currentData() or "",
+            "depth_target": self._depth_target_combo.currentData() or DEFAULT_DEPTH_TARGET,
         })
 
     def _populate_methods(self) -> None:
@@ -404,6 +443,7 @@ class PyStereoQtWindow(QMainWindow):
         method = self._method_combo.currentData() or "per_eye_inpaint"
         max_dim = self._max_dim_spin.value()
         depth_model_size = self._depth_model_combo.currentData() or "small"
+        depth_target = float(self._depth_target_combo.currentData() or DEFAULT_DEPTH_TARGET)
         output_dir = None
         if self._output_chk.isChecked():
             od = self._output_edit.text().strip()
@@ -413,7 +453,7 @@ class PyStereoQtWindow(QMainWindow):
 
         t = threading.Thread(
             target=self._batch_worker,
-            args=(images, method, max_dim, depth_model_size, output_dir),
+            args=(images, method, max_dim, depth_model_size, depth_target, output_dir),
             daemon=True,
         )
         t.start()
@@ -444,6 +484,7 @@ class PyStereoQtWindow(QMainWindow):
         method: str,
         max_dim: int,
         depth_model_size: str,
+        depth_target: float,
         output_dir: Path | None,
     ) -> None:
         import numpy as np
@@ -464,6 +505,7 @@ class PyStereoQtWindow(QMainWindow):
         settings = dc_replace(
             settings,
             max_processing_dim=max_dim,
+            depth_target=depth_target,
         )
         pipeline, predict_lock = self._batch_models(settings)
 

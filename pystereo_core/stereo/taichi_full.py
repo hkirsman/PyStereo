@@ -26,7 +26,12 @@ from typing import Any
 
 import numpy as np
 
-from pystereo_core.stereo.notes import converge_distance, depth_to_01, disparity_px
+from pystereo_core.stereo.notes import (
+    converge_distance,
+    depth_to_01,
+    disparity_px,
+    pick_baseline,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -157,13 +162,15 @@ def render_stereo_taichi(
     converge_m: float | None,
     subject_mask: np.ndarray | None,
     mode: str = "alpha",
+    depth_target: float | None = None,
 ) -> dict[str, Any]:
     """Render a stereo pair from a SHARP scene, projection + compositing in Taichi.
 
     Same contract as ``splat_render.render_stereo`` with ``photo=None``:
     returns ``left`` / ``right`` (uint8 RGB, holes inpainted), ``center_rgb``,
     ``depth01``, ``holes``, and ``notes``. ``mode`` is
-    :meth:`TaichiScene.render`'s compositing rule. Callers must check
+    :meth:`TaichiScene.render`'s compositing rule; ``depth_target`` as in
+    ``render_stereo``. Callers must check
     :func:`is_full_taichi_available` first.
     """
     import cv2
@@ -174,6 +181,9 @@ def render_stereo_taichi(
     c_rgb, d0, _ = scene.render(0.0, 0.0, mode=mode)
     if converge_m is None:
         converge_m = converge_distance(d0, subject_mask)
+    baseline_m, target_notes = pick_baseline(
+        d0, f, scene.width, depth_target, baseline_m,
+    )
 
     shift = f * baseline_m / (2 * converge_m)
     l_rgb, l_d, l_h = scene.render(-baseline_m / 2, -shift, mode=mode)
@@ -206,5 +216,6 @@ def render_stereo_taichi(
             "disp_px_far": disparity_px(f, baseline_m, zf, converge_m),
             "hole_pct_left": round(float((l_h > 0).mean() * 100), 3),
             "hole_pct_right": round(float((r_h > 0).mean() * 100), 3),
+            **target_notes,
         },
     }
