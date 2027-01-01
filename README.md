@@ -109,9 +109,10 @@ methods measure their depth map the same way and scale their disparity so
 that range spans the target; a nearly flat map (a span under 5% of the depth
 range) is scaled as if it spanned 5%, so noise is not stretched into
 depth. The log names the target, the measured depths, the
-baseline and the resulting spread. The web UI always sends the field with
-its own runs, from its "Depth" setting (3% unless changed); only
-`/transform` without the field keeps each method's own depth.
+baseline and the resulting spread. The web UI and the desktop GUI always
+use it for their own runs, from their shared "Depth" setting (3% unless
+changed); only `/transform` without the field keeps each method's own
+depth.
 
 ```bash
 curl -F file=@photo.jpg -F depth_target=0.03 -o stereo.jpg http://127.0.0.1:8766/transform
