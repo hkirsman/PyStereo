@@ -1,5 +1,7 @@
 <svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <!-- Dark tile, so the mint reads on light and dark backgrounds -->
+  <rect x="0" y="0" width="16" height="16" rx="3.5" fill="#1B2A28"/>
   <!-- Side-by-side stereo panels (left eye / right eye), snapped to the pixel grid -->
-  <rect x="2" y="2" width="5" height="12" rx="1" fill="#3B82F6"/>
-  <rect x="9" y="2" width="5" height="12" rx="1" fill="#3B82F6" fill-opacity="0.55"/>
+  <rect x="3" y="3" width="4" height="10" rx="1" fill="#83E7C2"/>
+  <rect x="9" y="3" width="4" height="10" rx="1" fill="#83E7C2" fill-opacity="0.55"/>
 </svg>
