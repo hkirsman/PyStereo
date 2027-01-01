@@ -51,7 +51,7 @@ Headless: `python app.py --host 127.0.0.1 --port 8766`
 .venv/bin/python3 -m pytest tests/test_transform_depth.py  # one file
 ```
 
-Tests live in `tests/`. All but `tests/test_models.py` need no weights, GPU or network: models are replaced by stand-ins (`tests/test_transform_depth.py` shows how). Expected: 261 passed with `-m "not model"`, plus 5 more where PySide6 is installed (`tests/test_gui_depth_target.py` skips without it, as in CI).
+Tests live in `tests/`. All but `tests/test_models.py` need no weights, GPU or network: models are replaced by stand-ins (`tests/test_transform_depth.py` shows how). Expected: 269 passed and 2 skipped with `-m "not model"`, plus 5 more where PySide6 is installed (`tests/test_gui_depth_target.py` skips without it, as in CI). The 2 skips run where metal-gauss >= 0.4 is installed on Apple Silicon (`tests/test_metal_render.py`).
 
 - `tests/test_models.py` (marker `model`) runs the real models through `/transform`: a stereo pair from `per_eye_inpaint` and `sharp_splat`, the depth map from each Depth Anything size, and SHARP's `X-Result-Cached: 1` on a second run. Each test skips, naming what is missing, when its weights (or, with the weights there, its packages or `ml-sharp`) are not there; nothing is downloaded.
 - CI (`.github/workflows/tests.yml`) runs `pytest -rs` on every pull request and push to main with only `requirements-ci.txt` and a CPU-only PyTorch, so the model tests skip there. A quick test that needs a package outside that list fails in CI: add the package to `requirements-ci.txt` if it is small, or make it a model test.
@@ -68,7 +68,7 @@ Tests live in `tests/`. All but `tests/test_models.py` need no weights, GPU or n
 4. **Inpainting** - LaMa (default) or AOT-GAN for disocclusion fill (`stereo/inpaint.py`)
 5. **SBS assembly** - left + right eye side-by-side JPEG (`stereo/pipeline.py`)
 
-SHARP methods skip depth estimation entirely - Apple SHARP predicts a 3D Gaussian splat and renders from two virtual cameras (`stereo/sharp_predict.py`, `stereo/splat_render.py`, `stereo/taichi_render.py`). The predictor stays resident between photos and is never unloaded on a timer by default (`PYSTEREO_SHARP_IDLE_S`, 0 = keep loaded). The `*_full` methods render entirely in Taichi - projection and compositing, no torch in the render path (`stereo/taichi_full.py`, `stereo/_taichi_full_kernels.py`).
+SHARP methods skip depth estimation entirely - Apple SHARP predicts a 3D Gaussian splat and renders from two virtual cameras (`stereo/sharp_predict.py`, `stereo/splat_render.py`, `stereo/taichi_render.py`). The predictor stays resident between photos and is never unloaded on a timer by default (`PYSTEREO_SHARP_IDLE_S`, 0 = keep loaded). The `*_full` methods render entirely in Taichi - projection and compositing, no torch in the render path (`stereo/taichi_full.py`, `stereo/_taichi_full_kernels.py`). `sharp_metal` renders with metal-gauss on Apple Silicon (`stereo/metal_render.py`, the `metal` mode of `SharpScene.render`): full-size splats, where the other renderers cap each at 7 px or keep only the front surface; it falls back to `alpha_taichi` without metal-gauss >= 0.4.
 
 ### Key modules
 
@@ -95,7 +95,7 @@ Methods live in `pystereo_core/stereo/methods/`, one file per method. Each subcl
 
 Depth-map methods implement `warp_and_fill()`. SHARP methods set `needs_depth = False` and implement `synthesize()` instead.
 
-Methods report per-step timings via `stereo/timing.py:record_step` into the `intermediates` dict (shown in the web UI stages panel); SHARP methods also set `intermediates["render_backend"]` to `"taichi"` or `"torch"` so the UI can say which renderer actually ran.
+Methods report per-step timings via `stereo/timing.py:record_step` into the `intermediates` dict (shown in the web UI stages panel); SHARP methods also set `intermediates["render_backend"]` to `"metal"`, `"taichi"` or `"torch"` so the UI can say which renderer actually ran.
 
 ### Settings
 

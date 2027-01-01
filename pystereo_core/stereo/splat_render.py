@@ -30,7 +30,7 @@ ALPHA_MAX = 0.99       # per-Gaussian alpha clamp (standard 3DGS)
 ALPHA_BAND_ROWS = 32   # rows composited per sort in composite_alpha_torch
 MEDIAN_ALPHA = 0.5     # accumulated alpha that defines the median depth
 
-RenderMode = Literal["zbuf", "alpha", "alpha_taichi"]
+RenderMode = Literal["zbuf", "alpha", "alpha_taichi", "metal"]
 
 
 def _device() -> torch.device:
@@ -83,7 +83,9 @@ class SharpScene:
             self.scales = f("scales")
             self.colors = f("colors")
             self.opac = f("opacities")
-            self.rot = _quat_to_rot(f("quats"))
+            quats = f("quats")
+            self.quats = quats / quats.norm(dim=1, keepdim=True).clamp_min(1e-12)
+            self.rot = _quat_to_rot(quats)
             self.f_px = float(d["f_px"])
             self.width = int(d["width"])
             self.height = int(d["height"])
@@ -142,10 +144,26 @@ class SharpScene:
         ``"alpha"`` - depth-sorted front-to-back alpha compositing with
         median depth, the rule SHARP was trained with (sharper, ~5x slower);
         ``"alpha_taichi"`` - the same via a taichi tile rasteriser (sub-second),
-        falling back to ``"alpha"`` when taichi is not available.
+        falling back to ``"alpha"`` when taichi is not available;
+        ``"metal"`` - standard 3D Gaussian splatting via metal-gauss on Apple
+        Silicon, with no cap on a splat's size (see ``metal_render``),
+        falling back to ``"alpha_taichi"`` when it is not available.
 
         Returns (rgb float linear HxWx3, depth HxW metres, hole mask uint8).
         """
+        if mode == "metal":
+            from pystereo_core.stereo.metal_render import (
+                composite_metal,
+                is_metal_available,
+                mark_unavailable,
+            )
+
+            if is_metal_available():
+                try:
+                    return composite_metal(self, eye_x, cx_shift)
+                except RuntimeError as exc:  # e.g. the kernels did not build
+                    mark_unavailable(str(exc))
+            mode = "alpha_taichi"
         p = self.project(eye_x, cx_shift)
         if mode == "alpha_taichi":
             from pystereo_core.stereo.taichi_render import composite_alpha_taichi, is_taichi_available

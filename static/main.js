@@ -955,6 +955,7 @@ btnGenerate.addEventListener("click", async () => {
     const dims = data.width && data.height ? data.width + "x" + data.height : "";
     const methodUsed = data.method || "default";
     const backendNote =
+      data.render_backend === "metal" ? " - Metal render" :
       data.render_backend === "taichi" ? " - Taichi render" :
       data.render_backend === "torch" ? " - torch render" : "";
     const cacheNote =
