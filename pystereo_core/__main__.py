@@ -186,19 +186,61 @@ def _cli_main() -> int:
         print(f"Not a directory: {root}", file=sys.stderr)
         return 1
 
-    model_rc = _ensure_model_ready_for_cli()
-    if model_rc != 0:
-        return model_rc
+    import logging
 
-    from pystereo_core.depth import DepthEstimator
+    from pystereo_core.logging_config import (
+        attach_file_handler,
+        ensure_stderr_info_logging,
+    )
     from pystereo_core.registry import get_registry
     from pystereo_core.stereo.config import StereoSettings
+    from pystereo_core.stereo.methods import available_methods, get_method
     from pystereo_core.stereo.pipeline import StereoPipeline
+    from pystereo_core.stereo.timing import log_timings
+
+    ensure_stderr_info_logging(log_file_name="pystereo-batch.log")
+    log_path = attach_file_handler(logging.getLogger(), "pystereo-batch.log")
+    if log_path is not None:
+        print(f"Speed log: {log_path}", flush=True)
+
+    method_name = args.method or StereoSettings.from_env().stereo_method
+    method_cls = available_methods()[method_name]
+    needs_depth = bool(method_cls.needs_depth)
+
+    # Depth-map methods need the stereo pack. SHARP methods need only the
+    # SHARP checkpoint: BiRefNet is optional for them (the pipeline falls
+    # back without a subject mask) and the depth model is never used.
+    if needs_depth:
+        model_rc = _ensure_model_ready_for_cli()
+        if model_rc != 0:
+            return model_rc
+    else:
+        from pystereo_core.download import get_download_manager
+
+        if not get_download_manager().is_sharp_model_local():
+            print(
+                f"{method_cls.label} needs the SHARP model, which is not "
+                "downloaded. Download it in the web UI or the desktop app "
+                "(research-only license), or pick a depth-map method with "
+                "--method per_eye_inpaint.",
+                file=sys.stderr,
+            )
+            return 1
 
     registry = get_registry()
     registry.detect_gpu()
-    registry.register(DepthEstimator(model_size=args.depth_model))
     registry.enabled = True
+    depth_model = None
+    if needs_depth:
+        from pystereo_core.depth import DepthEstimator
+
+        registry.register(DepthEstimator(model_size=args.depth_model))
+        # get() loads the weights from the local cache; the bare estimator
+        # is not loaded yet.
+        depth_model = registry.get("depth")
+        if depth_model is None:
+            print("Depth model not available.", file=sys.stderr)
+            return 1
 
     from dataclasses import replace as dc_replace
 
@@ -231,12 +273,9 @@ def _cli_main() -> int:
         output_dir.mkdir(parents=True, exist_ok=True)
 
     from PIL import Image
-    import numpy as np
 
-    depth_model = registry.get("depth")
-    if depth_model is None:
-        print("Depth model not available.", file=sys.stderr)
-        return 1
+    # Touch the method once so a missing optional backend (e.g. taichi) fails early.
+    get_method(method_name)
 
     n = len(images)
     exit_code = 0
@@ -245,13 +284,15 @@ def _cli_main() -> int:
         print(f"[{i}/{n}] {img_path}", flush=True)
         try:
             rgb = Image.open(img_path).convert("RGB")
-            if hasattr(depth_model, "process_raw"):
-                depth_f32 = depth_model.process_raw(rgb)
-            else:
-                depth_pil = depth_model.process(rgb)
-                depth_f32 = np.array(depth_pil.convert("L"), dtype=np.float32) / 255.0
-
-            sbs_img = pipeline.synthesize(rgb, depth_f32, method=args.method)
+            intermediates: dict = {}
+            t0 = time.perf_counter()
+            sbs_img = pipeline.synthesize_with_depth_estimator(
+                rgb,
+                depth_model,
+                method=method_name,
+                intermediates=intermediates,
+            )
+            wall_s = time.perf_counter() - t0
 
             if output_dir:
                 out_path = output_dir / f"{img_path.stem}_sbs.jpg"
@@ -259,8 +300,14 @@ def _cli_main() -> int:
                 out_path = img_path.parent / f"{img_path.stem}_sbs.jpg"
 
             sbs_img.save(str(out_path), format="JPEG", quality=95, subsampling=0)
-            elapsed = time.perf_counter() - batch_t0
-            print(f"    ok: {out_path.name} ({elapsed:.1f}s total)", flush=True)
+            speed_line = log_timings(
+                intermediates,
+                photo=img_path.name,
+                method=method_name,
+                wall_s=wall_s,
+            )
+            print(f"    ok: {out_path.name} ({wall_s:.1f}s)", flush=True)
+            print(f"    {speed_line}", flush=True)
         except Exception as exc:
             print(f"    err: {exc}", flush=True)
             exit_code = 1
