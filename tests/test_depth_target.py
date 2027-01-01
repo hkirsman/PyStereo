@@ -43,7 +43,9 @@ class FakePipeline:
 
 
 @pytest.fixture
-def pipeline(service_on: ModuleType, monkeypatch: pytest.MonkeyPatch) -> FakePipeline:
+def pipeline(
+    service_on: ModuleType, monkeypatch: pytest.MonkeyPatch, sharp_weights: None,
+) -> FakePipeline:
     fake = FakePipeline()
     monkeypatch.setattr(service_on, "_get_pipeline", lambda: fake)
     monkeypatch.setattr(service_on, "_get_depth_estimator", lambda **kw: None)

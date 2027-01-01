@@ -68,6 +68,8 @@ def _settings_path() -> Path:
 
 _USER_SETTINGS_KEYS = frozenset({
     "depth_model", "max_dim", "method",
+    # Web UI only: leave deprecated methods out of the picker.
+    "hide_deprecated",
     # Depth choice for the web UI's own runs; /transform never reads it
     # (an absent depth_target there keeps each method's own depth).
     "depth_target",
@@ -413,6 +415,22 @@ def _require_model_ready() -> Optional[tuple[Any, int]]:
     if get_download_manager().is_pack_ready():
         return None
     return _model_not_ready_response()
+
+
+def _require_sharp_ready() -> Optional[tuple[Any, int]]:
+    """503 like ``_require_model_ready`` while the SHARP checkpoint is missing.
+
+    Without it a SHARP method fails deep in the prediction, as a 500.
+    """
+    status = _attach_sharp_status({})
+    if status["sharp_ready"]:
+        return None
+    code = (
+        "sharp_model_downloading"
+        if status["sharp_downloading"]
+        else "sharp_model_not_ready"
+    )
+    return jsonify({"error": code, "model": status}), 503
 
 
 # ---------------------------------------------------------------------------
@@ -897,7 +915,7 @@ def api_models_unload() -> Any:
 def api_stereo_methods() -> Any:
     try:
         from pystereo_core.sharp_imports import is_sharp_code_available
-        from pystereo_core.stereo.config import DEFAULT_METHOD
+        from pystereo_core.stereo.config import default_method
         from pystereo_core.stereo.methods import list_methods_for_ui
 
         sharp_code = is_sharp_code_available()
@@ -924,7 +942,7 @@ def api_stereo_methods() -> Any:
                 "label": cls.label,
                 "needs_depth": cls.needs_depth,
                 "deprecated": cls.deprecated,
-                "default": name == DEFAULT_METHOD,
+                "default": name == default_method(),
                 "ui_info": cls.ui_info,
                 "uses_taichi": bool(getattr(cls, "uses_taichi", False)),
                 "uses_metal": bool(getattr(cls, "uses_metal", False)),
@@ -1037,6 +1055,11 @@ def transform() -> Any:
         blocked = _require_model_ready()
         if blocked is not None:
             gui_log("  Failed - stereo model not ready (download required)")
+            return blocked
+    else:
+        blocked = _require_sharp_ready()
+        if blocked is not None:
+            gui_log("  Failed - SHARP model not downloaded")
             return blocked
     gui_log(f"Generating stereo SBS for {name}...")
 
@@ -1269,10 +1292,9 @@ def api_generate() -> Any:
     except ValueError:
         pass
 
-    if gen_needs_depth:
-        blocked = _require_model_ready()
-        if blocked is not None:
-            return blocked
+    blocked = _require_model_ready() if gen_needs_depth else _require_sharp_ready()
+    if blocked is not None:
+        return blocked
 
     OUTPUTS_DIR.mkdir(parents=True, exist_ok=True)
     result_id = str(uuid.uuid4())

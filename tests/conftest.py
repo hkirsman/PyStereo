@@ -70,6 +70,20 @@ def web(
 
 
 @pytest.fixture
+def sharp_weights(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Report the SHARP checkpoint as downloaded, for stand-in SHARP methods.
+
+    ``/transform`` answers 503 for a SHARP method without it, and CI has no
+    weights.
+    """
+    from pystereo_core import download
+
+    monkeypatch.setattr(
+        download.get_download_manager(), "is_sharp_model_local", lambda: True,
+    )
+
+
+@pytest.fixture
 def client(web: ModuleType) -> Any:
     return web.app.test_client()
 

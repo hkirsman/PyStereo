@@ -51,9 +51,9 @@ Headless: `python app.py --host 127.0.0.1 --port 8766`
 .venv/bin/python3 -m pytest tests/test_transform_depth.py  # one file
 ```
 
-Tests live in `tests/`. All but `tests/test_models.py` need no weights, GPU or network: models are replaced by stand-ins (`tests/test_transform_depth.py` shows how). Expected: 271 passed and 2 skipped with `-m "not model"`, plus 11 more where PySide6 is installed (`tests/test_gui_depth_target.py` and `tests/test_gui_sharp.py` skip without it, as in CI). The 2 skips run where metal-gauss >= 0.4 is installed on Apple Silicon (`tests/test_metal_render.py`).
+Tests live in `tests/`. All but `tests/test_models.py` need no weights, GPU or network: models are replaced by stand-ins (`tests/test_transform_depth.py` shows how). Expected: 286 passed and 2 skipped with `-m "not model"`, plus 11 more where PySide6 is installed (`tests/test_gui_depth_target.py` and `tests/test_gui_sharp.py` skip without it, as in CI). The 2 skips run where metal-gauss >= 0.4 is installed on Apple Silicon (`tests/test_metal_render.py`).
 
-- `tests/test_models.py` (marker `model`) runs the real models through `/transform`: a stereo pair from `per_eye_inpaint` and `sharp_splat`, the depth map from each Depth Anything size, and SHARP's `X-Result-Cached: 1` on a second run. Each test skips, naming what is missing, when its weights (or, with the weights there, its packages or `ml-sharp`) are not there; nothing is downloaded.
+- `tests/test_models.py` (marker `model`) runs the real models through `/transform`: a stereo pair from `per_eye_inpaint` and `sharp_alpha_full`, the depth map from each Depth Anything size, and SHARP's `X-Result-Cached: 1` on a second run. Each test skips, naming what is missing, when its weights (or, with the weights there, its packages or `ml-sharp`) are not there; nothing is downloaded.
 - CI (`.github/workflows/tests.yml`) runs `pytest -rs` on every pull request and push to main with only `requirements-ci.txt` and a CPU-only PyTorch, so the model tests skip there. A quick test that needs a package outside that list fails in CI: add the package to `requirements-ci.txt` if it is small, or make it a model test.
 - `tests/conftest.py` points settings, `outputs/`, the SHARP cache and the log folder at temporary folders. Take `app.py` through the `web` / `client` / `service_on` fixtures, never with a bare `import app`, so a test cannot touch the real files. Saving `sharp_cache_max_mb` prunes the SHARP cache at once, which is why its folder is swapped too.
 - The model tests check that each model runs and answers sensibly, not quality. A change to depth, warp or inpaint quality is still verified by running the web UI (`python app.py`) and processing a photo.
@@ -129,4 +129,4 @@ Chris Beams style. Imperative mood, 50-char subject, 72-char body wrap. Ticket p
 
 ### Licensing
 
-Depth Anything V2 Small is Apache-2.0 (default). Base/Large are CC-BY-NC-4.0. All SHARP methods are Apple ML Research license (research-only) - opt-in, never bundled.
+Depth Anything V2 Small is Apache-2.0 (default). Base/Large are CC-BY-NC-4.0. All SHARP methods are Apple ML Research license (research-only) - never bundled; the weights download on first use and the download shows the license. `sharp_metal` is the default method wherever the ml-sharp code is there (`config.default_method`), else `per_eye_inpaint`.

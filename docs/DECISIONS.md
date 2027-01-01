@@ -18,12 +18,20 @@
 
 **Context:** Stereo synthesis is an exploratory problem - there is no single correct approach, and the best method depends on the input photo, the viewer's tolerance for artifacts, and the rendering budget. Over the course of development we built and evaluated many strategies for filling the disoccluded band (the pixels revealed beside the subject when shifting to a second viewpoint): direct anisotropic fill, iterative local patch, width-routed fill, background plate compositing, AOT-GAN variants, LDI context-aware inpainting, full-resolution warp, forward mesh rendering, and multiple Gaussian splat rendering modes. Each one solved a specific class of artifact but introduced others. Keeping them around serves two purposes:
 
-1. **Prevent re-discovery of dead ends.** Each deprecated method encodes a hypothesis that was tested and found inferior to the current default (`per_eye_inpaint` for depth-based, `sharp_alpha_taichi` for SHARP). Without the code, a future contributor seeing the same artifact would likely try the same approach again. The method's existence (and its deprecated flag) is the record that it was tried.
+1. **Prevent re-discovery of dead ends.** Each deprecated method encodes a hypothesis that was tested and found inferior to the current default (`per_eye_inpaint` for depth-based, `sharp_metal` for SHARP, with `sharp_alpha_full` where metal-gauss is missing). Without the code, a future contributor seeing the same artifact would likely try the same approach again. The method's existence (and its deprecated flag) is the record that it was tried.
 2. **Regression comparison.** When evaluating a new method or tuning the default, it is useful to re-run deprecated methods on the same photo to confirm the new approach is actually better. Deleting them removes the baseline.
 
 **Why not just document them?** A prose description of "we tried anisotropic fill and it produced streaks at depth edges" is less useful than being able to select the method in the UI, see the streaks yourself, and understand why the current approach exists. The code is the documentation.
 
 **Cost:** Each method is a single file (50-300 lines), auto-discovered by the method registry. They add no runtime overhead when not selected and no maintenance burden since they have no reason to change.
+
+## SHARP Metal is the default method (2027-01-01)
+
+**Decision:** `DEFAULT_METHOD` is `sharp_metal` for the web UI, the desktop GUI, `/transform` without a `method` and the CLI. `config.default_method()` returns `per_eye_inpaint` instead when the ml-sharp code is not on disk.
+
+**Context:** Side by side on one photo, SHARP Metal gave the cleanest pair of any method, with one of the fastest render steps (about 2 s for both eyes at 2048x1536). SHARP used to be opt-in because its weights are research-only.
+
+**Why:** The default should be the best result. The license still holds: the weights are never bundled and their download shows the license, so a fresh checkout defaults to a method that asks for that download first. The fallback exists because packaged builds leave ml-sharp out entirely; there a SHARP default could only fail, while `per_eye_inpaint` works. With the code there but no metal-gauss, `sharp_metal` still runs and renders with Taichi.
 
 ## SHARP predictor stays resident between photos (2026-09-02)
 

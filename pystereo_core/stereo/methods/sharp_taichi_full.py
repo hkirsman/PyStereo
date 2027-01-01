@@ -112,7 +112,7 @@ class SharpAlphaFullMethod(_FullTaichiBase):
     name: ClassVar[str] = "sharp_alpha_full"
     label: ClassVar[str] = "SHARP Alpha (full taichi)"
     description: ClassVar[str] = (
-        "Depth-sorted alpha compositing (the SHARP Alpha look) with the "
+        "Depth-sorted alpha compositing (as in sharp_alpha_taichi) with the "
         "entire render path - projection and compositing - as Taichi "
         "kernels on Metal/GPU, no torch in the renderer. Standard 1536 "
         "resolution, pure splat colour (no detail transfer). Both eyes "
@@ -121,9 +121,9 @@ class SharpAlphaFullMethod(_FullTaichiBase):
         "taichi is unavailable. Research-only license."
     )
     ui_info: ClassVar[str] = (
-        "Experimental all-Taichi renderer: same clean alpha-composited look "
-        "as SHARP Alpha, at standard 1536 resolution and with the fastest "
-        "render step. The result line shows whether Taichi or the torch "
+        "Clean, blended SHARP edges at SHARP's standard size, with a render "
+        "of about a second. The best choice where SHARP Metal is not "
+        "available. The result line shows whether Taichi or the torch "
         "fallback rendered it."
     )
     _taichi_mode: ClassVar[str] = "alpha"
@@ -133,6 +133,7 @@ class SharpAlphaFullMethod(_FullTaichiBase):
 class SharpSplatFullMethod(_FullTaichiBase):
     name: ClassVar[str] = "sharp_splat_full"
     label: ClassVar[str] = "SHARP Splat (full taichi)"
+    deprecated: ClassVar[bool] = True
     description: ClassVar[str] = (
         "Same z-buffer EWA splatting look as sharp_splat, with the entire "
         "render path - projection and compositing - as Taichi kernels on "
@@ -142,9 +143,11 @@ class SharpSplatFullMethod(_FullTaichiBase):
         "Research-only license."
     )
     ui_info: ClassVar[str] = (
-        "Experimental all-Taichi renderer: same look as SHARP Splat with "
-        "the fastest render step. The result line shows whether Taichi or "
-        "the torch fallback rendered it."
+        "Deprecated: keeps only the front splat per pixel, so faces look "
+        "soft and outlines look cut out. Use SHARP Metal or SHARP Alpha "
+        "(full taichi). Experimental all-Taichi renderer: same look as "
+        "SHARP Splat with the fastest render step. The result line shows "
+        "whether Taichi or the torch fallback rendered it."
     )
     _taichi_mode: ClassVar[str] = "zbuf"
     _render_mode: ClassVar[RenderMode] = "zbuf"  # fallback path only

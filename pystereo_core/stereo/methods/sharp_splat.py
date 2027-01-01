@@ -144,6 +144,7 @@ class _SharpBase(BaseStereoMethod):
 class SharpSplatMethod(_SharpBase):
     name: ClassVar[str] = "sharp_splat"
     label: ClassVar[str] = "SHARP Splat"
+    deprecated: ClassVar[bool] = True
     description: ClassVar[str] = (
         "3D Gaussian splat via Apple SHARP, rendered from two virtual "
         "cameras 63 mm apart. True parallax for every object, no "
@@ -151,9 +152,12 @@ class SharpSplatMethod(_SharpBase):
         "Research-only license."
     )
     ui_info: ClassVar[str] = (
-        "About 1 minute on a MacBook M4. Selfies can feel uncomfortable "
-        "to look at - suits mid-to-far shots better. True 3D parallax, "
-        "but the image is slightly soft and depth edges can look harsh."
+        "Deprecated: keeps only the front splat per pixel, so faces look "
+        "soft and outlines look cut out. Use SHARP Metal or SHARP Alpha "
+        "(full taichi). About 1 minute on a MacBook M4. Selfies can feel "
+        "uncomfortable to look at - suits mid-to-far shots better. True 3D "
+        "parallax, but the image is slightly soft and depth edges can look "
+        "harsh."
     )
     _detail_transfer: ClassVar[bool] = False
 
@@ -163,6 +167,7 @@ class SharpDetailMethod(_SharpBase):
     # the upper part looks pretty good (detail-transfer / reprojection bug?).
     name: ClassVar[str] = "sharp_detail"
     label: ClassVar[str] = "SHARP Detail"
+    deprecated: ClassVar[bool] = True
     description: ClassVar[str] = (
         "Same SHARP splat geometry as sharp_splat, but colour is "
         "re-sampled from the original photo wherever the original camera "
@@ -170,9 +175,10 @@ class SharpDetailMethod(_SharpBase):
         "same 3D geometry. Research-only license."
     )
     ui_info: ClassVar[str] = (
-        "About 50 seconds on a MacBook M4. Keeps original photo sharpness "
-        "on most pixels. Known bug: the lower part of the image often "
-        "looks broken while the upper part looks fine."
+        "Deprecated: sharper faces than SHARP Splat, but the same cut-out "
+        "outlines and specks. About 50 seconds on a MacBook M4. Keeps "
+        "original photo sharpness on most pixels. Known bug: the lower part "
+        "of the image often looks broken while the upper part looks fine."
     )
     _detail_transfer: ClassVar[bool] = True
 
@@ -182,6 +188,7 @@ class SharpHiresMethod(_SharpBase):
     # remeasure peak memory on M4 - suspected higher than sharp_detail.
     name: ClassVar[str] = "sharp_hires"
     label: ClassVar[str] = "SHARP Hi-res Detail"
+    deprecated: ClassVar[bool] = True
     description: ClassVar[str] = (
         "sharp_detail with SHARP run at 2688^2 instead of 1536^2 (1344^2 "
         "Gaussian grid, 3.6 M Gaussians): tighter silhouettes and a visibly "
@@ -190,9 +197,10 @@ class SharpHiresMethod(_SharpBase):
         "training resolution. Research-only license."
     )
     ui_info: ClassVar[str] = (
-        "About 1 minute 30 seconds on a MacBook M4. Same known bug as "
-        "SHARP Detail: the lower half of the image often looks broken. "
-        "May use more memory too (needs a fresh measurement)."
+        "Deprecated: like SHARP Detail with the same cut-out outlines, and "
+        "much slower. About 1 minute 30 seconds on a MacBook M4. Same known "
+        "bug as SHARP Detail: the lower half of the image often looks "
+        "broken. May use more memory too (needs a fresh measurement)."
     )
     _detail_transfer: ClassVar[bool] = True
     _internal: ClassVar[int] = 2688
@@ -201,6 +209,7 @@ class SharpHiresMethod(_SharpBase):
 class SharpAlphaMethod(_SharpBase):
     name: ClassVar[str] = "sharp_alpha"
     label: ClassVar[str] = "SHARP Alpha"
+    deprecated: ClassVar[bool] = True
     description: ClassVar[str] = (
         "sharp_hires rendered with proper 3DGS compositing: Gaussians "
         "depth-sorted per pixel and alpha-blended front to back, median "
@@ -209,9 +218,10 @@ class SharpAlphaMethod(_SharpBase):
         "(the per-pixel sort runs in torch). Research-only license."
     )
     ui_info: ClassVar[str] = (
-        "Around 2+ minutes on a MacBook M4. Cleanest SHARP silhouettes. "
-        "Prefer SHARP Alpha (taichi) if available - same look, much faster "
-        "render step."
+        "Deprecated: the SHARP Alpha (taichi) picture with a much slower "
+        "renderer. Around 2+ minutes on a MacBook M4. Cleanest SHARP "
+        "silhouettes. Prefer SHARP Alpha (taichi) if available - same look, "
+        "much faster render step."
     )
     _detail_transfer: ClassVar[bool] = True
     _internal: ClassVar[int] = 2688
@@ -221,6 +231,7 @@ class SharpAlphaMethod(_SharpBase):
 class SharpAlphaTaichiMethod(_SharpBase):
     name: ClassVar[str] = "sharp_alpha_taichi"
     label: ClassVar[str] = "SHARP Alpha (taichi)"
+    deprecated: ClassVar[bool] = True
     description: ClassVar[str] = (
         "Same output as sharp_alpha, rendered by a taichi tile rasteriser "
         "on Metal/GPU: the render step drops from about 2 min to under a "
@@ -229,9 +240,11 @@ class SharpAlphaTaichiMethod(_SharpBase):
         "back to the torch renderer otherwise. Research-only license."
     )
     ui_info: ClassVar[str] = (
-        "Same quality as SHARP Alpha, with a faster splat render when Taichi "
-        "is available. The result line shows whether Taichi or the torch "
-        "fallback rendered it."
+        "Deprecated: its larger SHARP prediction takes about 1.5 minutes "
+        "and over 30 GB of memory per photo, for no better picture than "
+        "SHARP Metal. Blended SHARP edges, keeping the photo's own pixels "
+        "wherever the camera saw them. The result line shows whether "
+        "Taichi or the torch fallback rendered it."
     )
     uses_taichi: ClassVar[bool] = True
     _detail_transfer: ClassVar[bool] = True
@@ -268,6 +281,7 @@ class SharpDepthMethod(_SharpBase):
     # need both or can drop one.
     name: ClassVar[str] = "sharp_depth"
     label: ClassVar[str] = "SHARP Depth"
+    deprecated: ClassVar[bool] = True
     description: ClassVar[str] = (
         "Renders SHARP's 3D Gaussian scene to extract a high-quality "
         "metric depth map, then feeds it through the proven warp+inpaint "
@@ -275,8 +289,9 @@ class SharpDepthMethod(_SharpBase):
         "familiar warp look. Research-only license."
     )
     ui_info: ClassVar[str] = (
-        "Uses SHARP for depth, then the same warp + inpaint path as "
-        "Per-Eye Inpaint - results look similar. Needs the SHARP "
+        "Deprecated: the warp and fill leave the background misaligned "
+        "behind people. Uses SHARP for depth, then the same warp + inpaint "
+        "path as Per-Eye Inpaint - results look similar. Needs the SHARP "
         "checkpoint (slower than plain Per-Eye Inpaint)."
     )
     _detail_transfer: ClassVar[bool] = False
@@ -402,15 +417,19 @@ class SharpTaichiMethod(_SharpBase):
 
     name: ClassVar[str] = "sharp_taichi"
     label: ClassVar[str] = "SHARP Splat (taichi)"
+    deprecated: ClassVar[bool] = True
     description: ClassVar[str] = (
         "Same EWA Gaussian splatting as sharp_splat but compositing runs "
         "on Metal/GPU via taichi (5-10x faster). Falls back to the torch "
         "renderer if taichi is not installed. Research-only license."
     )
     ui_info: ClassVar[str] = (
-        "Same stereo as SHARP Splat, with a faster splat render when Taichi "
-        "is available (~20 s on a MacBook M4). The result line shows whether "
-        "Taichi or the torch fallback rendered it."
+        "Deprecated: keeps only the front splat per pixel, so faces look "
+        "soft and outlines look cut out. Use SHARP Metal or SHARP Alpha "
+        "(full taichi). Same stereo as SHARP Splat, with a faster splat "
+        "render when Taichi is available (~20 s on a MacBook M4). The "
+        "result line shows whether Taichi or the torch fallback rendered "
+        "it."
     )
     uses_taichi: ClassVar[bool] = True
     _detail_transfer: ClassVar[bool] = False

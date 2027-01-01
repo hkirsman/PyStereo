@@ -7,7 +7,13 @@ from dataclasses import fields
 
 import pytest
 
-from pystereo_core.stereo.config import DEFAULT_METHOD, StereoSettings
+from pystereo_core import sharp_imports
+from pystereo_core.stereo.config import (
+    DEFAULT_METHOD,
+    FALLBACK_METHOD,
+    StereoSettings,
+    default_method,
+)
 from pystereo_core.stereo.methods import available_methods
 
 
@@ -19,10 +25,26 @@ def _clean_env(monkeypatch: pytest.MonkeyPatch) -> None:
             monkeypatch.delenv(name)
 
 
-def test_with_nothing_set_the_default_method_and_its_defaults_apply() -> None:
+@pytest.fixture(params=[True, False], ids=["with ml-sharp", "without ml-sharp"])
+def sharp_code(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> bool:
+    """Run a test with and without the SHARP code on disk."""
+    monkeypatch.setattr(sharp_imports, "is_sharp_code_available", lambda: request.param)
+    return bool(request.param)
+
+
+def test_sharp_metal_is_the_default_where_sharp_can_run(sharp_code: bool) -> None:
+    want = DEFAULT_METHOD if sharp_code else FALLBACK_METHOD
+    assert DEFAULT_METHOD == "sharp_metal"
+    assert default_method() == want
+
+
+def test_with_nothing_set_the_default_method_and_its_defaults_apply(
+    sharp_code: bool,
+) -> None:
     settings = StereoSettings.from_env()
-    assert settings.stereo_method == DEFAULT_METHOD
-    assert settings == StereoSettings().with_method_defaults()
+    assert settings.stereo_method == default_method()
+    want = StereoSettings(stereo_method=default_method()).with_method_defaults()
+    assert settings == want
 
 
 def test_the_method_comes_from_the_argument_before_the_environment(
@@ -37,7 +59,7 @@ def test_an_unknown_method_falls_back_to_the_default(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("PYSTEREO_METHOD", "no_such_method")
-    assert StereoSettings.from_env().stereo_method == DEFAULT_METHOD
+    assert StereoSettings.from_env().stereo_method == default_method()
 
 
 @pytest.mark.parametrize("name", sorted(available_methods()))

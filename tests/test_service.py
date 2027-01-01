@@ -117,6 +117,47 @@ def test_transform_refuses_an_unknown_output(service_on: ModuleType, client: Any
     assert "hologram" in error and "sbs" in error and "depth" in error
 
 
+def _without_the_sharp_model(monkeypatch: pytest.MonkeyPatch) -> None:
+    from pystereo_core import download
+
+    monkeypatch.setattr(download.get_download_manager(), "is_sharp_model_local", lambda: False)
+
+
+@pytest.mark.parametrize("method", ["sharp_metal", None])
+def test_transform_answers_503_while_the_sharp_model_is_missing(
+    service_on: ModuleType, client: Any, monkeypatch: pytest.MonkeyPatch,
+    method: str | None,
+) -> None:
+    # None: no method named, so the default, which is SHARP Metal here.
+    from pystereo_core import sharp_imports
+
+    monkeypatch.setattr(sharp_imports, "is_sharp_code_available", lambda: True)
+    _without_the_sharp_model(monkeypatch)
+
+    answer = _transform(client, **({"method": method} if method else {}))
+    assert answer.status_code == 503
+    body = answer.get_json()
+    assert body["error"] == "sharp_model_not_ready"
+    assert body["model"]["sharp_ready"] is False
+
+
+def test_generate_answers_503_while_the_sharp_model_is_missing(
+    web: ModuleType, client: Any, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from pystereo_core import sharp_imports
+
+    monkeypatch.setattr(sharp_imports, "is_sharp_code_available", lambda: True)
+    _without_the_sharp_model(monkeypatch)
+
+    answer = client.post(
+        "/api/generate",
+        data={"file": (_jpeg(), "photo.jpg"), "method": "sharp_metal"},
+        content_type="multipart/form-data",
+    )
+    assert answer.status_code == 503
+    assert answer.get_json()["error"] == "sharp_model_not_ready"
+
+
 # -- settings ---------------------------------------------------------------
 
 
@@ -133,6 +174,11 @@ def test_saving_one_setting_keeps_the_others(client: Any) -> None:
     client.put("/api/settings", json={"outputs_keep": 3})
     client.put("/api/settings", json={"service_enabled": True})
     assert client.get("/api/settings").get_json() == {"outputs_keep": 3, "service_enabled": True}
+
+
+def test_the_hide_deprecated_choice_is_stored(client: Any) -> None:
+    client.put("/api/settings", json={"hide_deprecated": False})
+    assert client.get("/api/settings").get_json() == {"hide_deprecated": False}
 
 
 def test_unknown_settings_are_not_stored(web: ModuleType, client: Any) -> None:

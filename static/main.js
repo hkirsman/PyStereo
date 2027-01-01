@@ -34,6 +34,7 @@ const maxDimRow = $("#maxDimRow");
 const maxDimSlider = $("#maxDimSlider");
 const maxDimValue = $("#maxDimValue");
 const disableCacheCheck = $("#disableCacheCheck");
+const hideDeprecatedCheck = $("#hideDeprecatedCheck");
 const depthTargetSelect = $("#depthTargetSelect");
 const cacheSharpValue = $("#cacheSharpValue");
 const cacheOutputsValue = $("#cacheOutputsValue");
@@ -95,6 +96,7 @@ let generating = false;
 let pollTimer = null;
 let depthModelStatus = {};
 let methodMeta = {};
+let methodOrder = [];
 let defaultMethodName = "per_eye_inpaint";
 let taichiRenderAvailable = false;
 let metalRenderAvailable = false;
@@ -123,12 +125,19 @@ function metalRenderNote(meta) {
   return `Metal render: not available here - needs Apple Silicon and metal-gauss 0.4 or later, so this method uses ${fallback}.`;
 }
 
-function refreshMethodOptionLabels() {
-  for (const opt of methodSelect.options) {
-    const m = methodMeta[opt.value];
-    if (!m) continue;
+// Rebuild the picker. With "Hide deprecated methods" on, deprecated ones
+// are left out - except the selected one, so a saved choice stays visible.
+function renderMethodOptions(selected) {
+  methodSelect.replaceChildren();
+  for (const name of methodOrder) {
+    const m = methodMeta[name];
+    if (m.deprecated && hideDeprecatedCheck.checked && name !== selected) continue;
+    const opt = document.createElement("option");
+    opt.value = name;
     opt.textContent = methodOptionLabel(m);
+    methodSelect.appendChild(opt);
   }
+  methodSelect.value = selected in methodMeta ? selected : defaultMethodName;
 }
 
 // -- Formatting helpers -----------------------------------------------------
@@ -456,6 +465,7 @@ function saveSettings() {
       max_dim: parseInt(maxDimSlider.value, 10),
       method: methodSelect.value,
       disable_cache: disableCacheCheck.checked,
+      hide_deprecated: hideDeprecatedCheck.checked,
       depth_target: depthTargetSelect.value,
       service_enabled: serviceEnabledCheck.checked,
     };
@@ -494,8 +504,10 @@ async function loadSettings() {
       maxDimSlider.value = s.max_dim;
       maxDimValue.textContent = s.max_dim;
     }
-    if (s.method && methodMeta[s.method]) methodSelect.value = s.method;
-    else if (methodSelect.options.length) methodSelect.value = defaultMethodName;
+    hideDeprecatedCheck.checked = s.hide_deprecated !== false;
+    renderMethodOptions(
+      s.method && methodMeta[s.method] ? s.method : defaultMethodName,
+    );
     disableCacheCheck.checked = !!s.disable_cache;
     if (typeof s.depth_target === "string") {
       const known = [...depthTargetSelect.options].some((o) => o.value === s.depth_target);
@@ -628,6 +640,10 @@ for (const input of [sharpCacheMaxInput, outputsKeepInput, sharpIdleInput]) {
 }
 
 disableCacheCheck.addEventListener("change", saveSettings);
+hideDeprecatedCheck.addEventListener("change", () => {
+  renderMethodOptions(methodSelect.value);
+  saveSettings();
+});
 depthTargetSelect.addEventListener("change", saveSettings);
 serviceEnabledCheck.addEventListener("change", saveSettings);
 serviceUrl.textContent = "POST " + window.location.origin + "/transform\nGET  " + window.location.origin + "/health";
@@ -835,17 +851,13 @@ async function loadMethods() {
       setStatus("No stereo methods available in this build.", false, true);
       return;
     }
-    methodSelect.replaceChildren();
+    methodOrder = [];
     for (const m of methods) {
       methodMeta[m.name] = m;
+      methodOrder.push(m.name);
       if (m.default) defaultMethodName = m.name;
-      const opt = document.createElement("option");
-      opt.value = m.name;
-      opt.textContent = methodOptionLabel(m);
-      methodSelect.appendChild(opt);
     }
-    methodSelect.value = defaultMethodName;
-    refreshMethodOptionLabels();
+    renderMethodOptions(defaultMethodName);
     updateTaichiStatus();
     updateMethodInfo();
   } catch (err) {

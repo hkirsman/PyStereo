@@ -82,9 +82,9 @@ def _populate() -> None:
 METHOD_UI_ORDER: tuple[str, ...] = (
     "per_eye_inpaint",
     "sharp_metal",
-    "sharp_taichi",
-    "sharp_splat_full",
     "sharp_alpha_full",
+    "sharp_splat_full",
+    "sharp_taichi",
     "sharp_splat",
     "sharp_detail",
     "sharp_hires",
