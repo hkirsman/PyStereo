@@ -183,7 +183,7 @@ folders and never touch `settings.json`, `outputs/` or `.sharp_cache/`.
 made-up photo:
 
 - a stereo pair from a depth-map method (`per_eye_inpaint`) and from SHARP
-  (`sharp_splat`),
+  (`sharp_alpha_full`),
 - the depth map from each Depth Anything size (Small, Base, Large),
 - SHARP's disk cache: the same photo a second time answers
   `X-Result-Cached: 1`.
@@ -277,16 +277,16 @@ the disocclusion band beside depth edges is generated.
 
 | Method | Label | Input | What it does |
 |--------|-------|-------|--------------|
-| `sharp_depth` | SHARP Depth | SHARP splat | Renders SHARP's 3D Gaussian scene to extract a high-quality metric depth map, then feeds it through the proven warp+inpaint pipeline (per_eye_inpaint). Better depth than Depth Anything, familiar warp look. Research-only license. |
-| `sharp_mesh` | SHARP Mesh | SHARP splat | Renders SHARP's depth as a forward-splatted mesh. Triangles fill small gaps naturally; large disocclusions get stretched from neighbours (no AI inpainting). Sharp edges at depth boundaries. Research-only license. |
-| `sharp_splat` | SHARP Splat | SHARP splat | 3D Gaussian splat via Apple SHARP, rendered from two virtual cameras 63 mm apart. True parallax for every object, no inpainting step. Slightly soft (SHARP works at 1536^2). Research-only license. |
+| `sharp_depth` | SHARP Depth (Deprecated) | SHARP splat | Renders SHARP's 3D Gaussian scene to extract a high-quality metric depth map, then feeds it through the proven warp+inpaint pipeline (per_eye_inpaint). Better depth than Depth Anything, familiar warp look. Research-only license. |
+| `sharp_mesh` | SHARP Mesh (Deprecated) | SHARP splat | Renders SHARP's depth as a forward-splatted mesh. Triangles fill small gaps naturally; large disocclusions get stretched from neighbours (no AI inpainting). Sharp edges at depth boundaries. Research-only license. |
+| `sharp_splat` | SHARP Splat (Deprecated) | SHARP splat | 3D Gaussian splat via Apple SHARP, rendered from two virtual cameras 63 mm apart. True parallax for every object, no inpainting step. Slightly soft (SHARP works at 1536^2). Research-only license. |
 | `sharp_metal` | SHARP Metal | SHARP splat | Pure splat render of SHARP's prediction by [metal-gauss](https://github.com/nandometzger/metal-gauss) (MIT), a standard 3D Gaussian splatting rasteriser in Metal kernels: every splat at its full size, sorted and alpha-blended. Cleaner edges and smoother surfaces than the other SHARP renderers, and the fastest render step. Apple Silicon only; needs `pip install 'metal-gauss>=0.4' ninja` and builds its kernels on first use. Falls back to the taichi renderer otherwise. Research-only license. |
-| `sharp_taichi` | SHARP Taichi | SHARP splat | Same EWA Gaussian splatting as sharp_splat but compositing runs on Metal/GPU via taichi (5-10x faster). Falls back to the torch renderer if taichi is not installed. Research-only license. |
-| `sharp_splat_full` | SHARP Splat (full taichi) | SHARP splat | Same z-buffer EWA look as sharp_splat, but the entire render path - projection and compositing - runs as Taichi kernels, no torch in the renderer. Both eyes render in about a second. Falls back to torch when taichi is unavailable. Research-only license. |
+| `sharp_taichi` | SHARP Taichi (Deprecated) | SHARP splat | Same EWA Gaussian splatting as sharp_splat but compositing runs on Metal/GPU via taichi (5-10x faster). Falls back to the torch renderer if taichi is not installed. Research-only license. |
+| `sharp_splat_full` | SHARP Splat (full taichi) (Deprecated) | SHARP splat | Same z-buffer EWA look as sharp_splat, but the entire render path - projection and compositing - runs as Taichi kernels, no torch in the renderer. Both eyes render in about a second. Falls back to torch when taichi is unavailable. Research-only license. |
 | `sharp_alpha_full` | SHARP Alpha (full taichi) | SHARP splat | Depth-sorted alpha compositing (the SHARP Alpha look) at standard 1536 resolution, pure splat colour, with the whole render path in Taichi. Fastest render step of the SHARP methods. Falls back to torch when taichi is unavailable. Research-only license. |
-| `sharp_detail` | SHARP Detail | SHARP splat | Same SHARP splat geometry as sharp_splat, but colour is re-sampled from the original photo wherever the original camera could see that surface (most pixels; splat colour only in the disoccluded band). Full photo sharpness, same 3D geometry. Research-only license. |
-| `sharp_hires` | SHARP Hi-res Detail | SHARP splat | sharp_detail with SHARP run at 2688^2 instead of 1536^2 (1344^2 Gaussian grid, 3.6 M Gaussians): tighter silhouettes and a visibly sharper disocclusion band. ~5x slower prediction (about 95 s on an M-series Mac), 3x memory. Experimental - outside the model's training resolution. Research-only license. |
-| `sharp_alpha` | SHARP Alpha | SHARP splat | sharp_hires rendered with proper 3DGS compositing: Gaussians depth-sorted per pixel and alpha-blended front to back, median depth. Cleanest silhouettes and sharpest disocclusion band of the SHARP methods. Slow: about 2 min per photo on an M-series Mac (the per-pixel sort runs in torch). Research-only license. |
+| `sharp_detail` | SHARP Detail (Deprecated) | SHARP splat | Same SHARP splat geometry as sharp_splat, but colour is re-sampled from the original photo wherever the original camera could see that surface (most pixels; splat colour only in the disoccluded band). Full photo sharpness, same 3D geometry. Research-only license. |
+| `sharp_hires` | SHARP Hi-res Detail (Deprecated) | SHARP splat | sharp_detail with SHARP run at 2688^2 instead of 1536^2 (1344^2 Gaussian grid, 3.6 M Gaussians): tighter silhouettes and a visibly sharper disocclusion band. ~5x slower prediction (about 95 s on an M-series Mac), 3x memory. Experimental - outside the model's training resolution. Research-only license. |
+| `sharp_alpha` | SHARP Alpha (Deprecated) | SHARP splat | sharp_hires rendered with proper 3DGS compositing: Gaussians depth-sorted per pixel and alpha-blended front to back, median depth. Cleanest silhouettes and sharpest disocclusion band of the SHARP methods. Slow: about 2 min per photo on an M-series Mac (the per-pixel sort runs in torch). Research-only license. |
 | `sharp_alpha_taichi` | SHARP Alpha (taichi) | SHARP splat | Same output as sharp_alpha, rendered by a taichi tile rasteriser on Metal/GPU: the render step drops from about 2 min to under a second, leaving SHARP prediction (~90 s at 2688^2) as the only cost. Needs taichi (pip install taichi, Python <= 3.13); falls back to the torch renderer otherwise. Research-only license. |
 
 On Apple Silicon with metal-gauss installed, `sharp_metal` gives the
@@ -296,13 +296,15 @@ splat at 7 px on screen (the taichi and torch alpha renderers), while
 metal-gauss draws every splat in full. metal-gauss 0.2 crashes with
 current PyTorch; use 0.4 or later.
 
-Recommended elsewhere: `sharp_alpha_taichi` when taichi is installed (SHARP
-prediction ~90 s at 2688^2, render under a second), else `sharp_hires`
-(~2 min total). `sharp_alpha` gives the same picture as `sharp_alpha_taichi`
-with a pure-torch renderer (~2 min extra). `sharp_alpha*` use proper 3DGS
-compositing (Gaussians depth-sorted per pixel, alpha-blended front to
-back, median depth); the other SHARP methods use a faster z-buffer
-approximation that is softer at silhouettes. Taichi 1.7 has wheels for
+Elsewhere, `sharp_alpha_full` is the fast choice (render under a second
+at SHARP's stock size), and `sharp_alpha_taichi` runs SHARP at 2688^2
+(a prediction of about 90 s) and keeps the photo's own pixels wherever
+the camera saw them. The deprecated SHARP methods keep only the front
+splat per pixel (`sharp_splat`, `sharp_taichi`, `sharp_splat_full`,
+`sharp_detail`, `sharp_hires`), which makes faces soft and outlines look
+cut out; warp and fill from SHARP's depth (`sharp_depth`), which leaves
+the background misaligned behind people; or repeat `sharp_alpha_taichi`
+with a renderer about 17x slower (`sharp_alpha`). Taichi 1.7 has wheels for
 Python 3.9-3.13 only; on a 3.14 venv the taichi methods use the torch
 renderer instead - the result line in the web UI shows which renderer
 actually ran. The SHARP predictor stays loaded between photos (about

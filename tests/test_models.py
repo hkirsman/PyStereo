@@ -169,10 +169,10 @@ def test_sharp_makes_a_stereo_pair_and_caches_the_prediction(
 ) -> None:
     _require_sharp()
 
-    first = _transform(client, method="sharp_splat")
+    first = _transform(client, method="sharp_alpha_full")
     _assert_stereo_pair(first)
     assert first.headers["X-Result-Cached"] == "0"
 
-    again = _transform(client, method="sharp_splat")
+    again = _transform(client, method="sharp_alpha_full")
     _assert_stereo_pair(again)
     assert again.headers["X-Result-Cached"] == "1"
