@@ -119,7 +119,8 @@ function metalRenderNote(meta) {
   if (metalRenderAvailable) {
     return "Metal render: available on this machine.";
   }
-  return "Metal render: not available here - needs Apple Silicon and metal-gauss 0.4 or later, so this method uses the Taichi renderer.";
+  const fallback = taichiRenderAvailable ? "the Taichi renderer" : "the slower torch renderer";
+  return `Metal render: not available here - needs Apple Silicon and metal-gauss 0.4 or later, so this method uses ${fallback}.`;
 }
 
 function refreshMethodOptionLabels() {
