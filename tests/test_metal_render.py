@@ -132,7 +132,8 @@ def test_the_camera_and_depth_handed_to_metal_gauss(
     assert depth[1, 1] == pytest.approx(float(scene.means[0, 2]))
     assert np.isnan(depth[0, 0])
     assert holes[0, 0] == 255 and holes[1, 1] == 0
-    assert rgb[1, 1] == pytest.approx((scene.colors[0].cpu().numpy() * 0.5).tolist())
+    # Colour is divided by coverage too, like the other compositors.
+    assert rgb[1, 1] == pytest.approx(scene.colors[0].cpu().numpy().tolist())
 
 
 @needs_metal

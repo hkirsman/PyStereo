@@ -128,5 +128,8 @@ def composite_metal(
     drawn = alpha > HOLE_ALPHA
     depth = np.full((H, W), np.nan, np.float32)
     depth[drawn] = zsum[..., 0][drawn] / alpha[drawn]
+    # metal-gauss blends onto a black background, so its colour is scaled by
+    # coverage; divide it out, as the torch and taichi compositors do.
+    rgb[drawn] /= alpha[drawn][:, None]
     holes = (~drawn).astype(np.uint8) * 255
     return rgb.astype(np.float32), depth, holes
