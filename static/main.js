@@ -56,6 +56,12 @@ const statusBar = $("#statusBar");
 
 const pipelinePlaceholder = $("#pipelinePlaceholder");
 const pipelineStages = $("#pipelineStages");
+const pipelineRunning = $("#pipelineRunning");
+const runningText = $("#runningText");
+const runningOriginalImg = $("#runningOriginalImg");
+const sbsHeading = $("#sbsHeading");
+const stageViewControls = $("#stageViewControls");
+const stageTimings = $("#stageTimings");
 const stageOriginal = $("#stageOriginal");
 const stageOriginalImg = $("#stageOriginalImg");
 const stageSplat = $("#stageSplat");
@@ -416,6 +422,12 @@ btnDownloadDepth.addEventListener("click", async () => {
 // -- File input -------------------------------------------------------------
 
 dropZone.addEventListener("click", () => fileInput.click());
+dropZone.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" || e.key === " ") {
+    e.preventDefault();
+    fileInput.click();
+  }
+});
 
 dropZone.addEventListener("dragover", (e) => {
   e.preventDefault();
@@ -879,6 +891,21 @@ function setStatus(text, busy, isError) {
   statusBar.className = "status-bar" + (isError ? " error" : busy ? " working" : "");
   statusWrap.classList.toggle("is-busy", !!busy);
   statusWrap.setAttribute("aria-busy", busy ? "true" : "false");
+  if (busy) runningText.textContent = text;
+}
+
+/** Show the stereo pair and its View choice, or hide them. */
+function showSbsStage(visible) {
+  stageSbs.hidden = !visible;
+  sbsHeading.hidden = !visible;
+  stageViewControls.hidden = !visible;
+}
+
+/** Back to the empty output after a failed run. */
+function showOutputPlaceholder() {
+  pipelineRunning.hidden = true;
+  pipelineStages.classList.add("hidden");
+  pipelinePlaceholder.classList.remove("hidden");
 }
 
 btnGenerate.addEventListener("click", async () => {
@@ -894,21 +921,24 @@ btnGenerate.addEventListener("click", async () => {
   generating = true;
   updateGenerateBtn();
 
-  // Reset output
+  // Reset output: while it runs, the output panel shows the running
+  // message and the photo being converted.
   pipelinePlaceholder.classList.add("hidden");
-  pipelineStages.classList.remove("hidden");
-  stageOriginal.hidden = false;
+  pipelineStages.classList.add("hidden");
+  pipelineRunning.hidden = false;
   if (stageOriginalObjectUrl) URL.revokeObjectURL(stageOriginalObjectUrl);
   stageOriginalObjectUrl = URL.createObjectURL(selectedFile);
   stageOriginalImg.src = stageOriginalObjectUrl;
+  runningOriginalImg.src = stageOriginalObjectUrl;
+  stageOriginal.hidden = false;
   stageSplat.hidden = true;
   stageDepth.hidden = true;
   stageWarp.hidden = true;
-  stageSbs.hidden = true;
+  showSbsStage(false);
   sbsSourceUrl = null;
   stageTiming.textContent = "";
   stageSteps.innerHTML = "";
-  stageSteps.hidden = true;
+  stageTimings.hidden = true;
 
   setStatus(needsModel ? "Running depth estimation + stereo synthesis..." : "Running SHARP stereo synthesis...", true, false);
 
@@ -930,12 +960,15 @@ btnGenerate.addEventListener("click", async () => {
         if (err.error) msg = err.error;
       } catch {}
       setStatus(msg, false, true);
+      showOutputPlaceholder();
       generating = false;
       updateGenerateBtn();
       return;
     }
 
     const data = await res.json();
+    pipelineRunning.hidden = true;
+    pipelineStages.classList.remove("hidden");
 
     // Show splat render (SHARP methods)
     if (data.splat_url) {
@@ -958,7 +991,7 @@ btnGenerate.addEventListener("click", async () => {
     // Show SBS, in whichever viewing arrangement is selected
     if (data.sbs_url) {
       sbsSourceUrl = data.sbs_url;
-      stageSbs.hidden = false;
+      showSbsStage(true);
       renderSbsView();
     }
 
@@ -973,7 +1006,7 @@ btnGenerate.addEventListener("click", async () => {
         li.append(label, secs);
         stageSteps.appendChild(li);
       }
-      stageSteps.hidden = false;
+      stageTimings.hidden = false;
     }
 
     const elapsed = data.elapsed_seconds != null ? data.elapsed_seconds.toFixed(1) : "?";
@@ -993,6 +1026,7 @@ btnGenerate.addEventListener("click", async () => {
     setStatus("Done (" + elapsed + "s" + (backendNote + cacheNote).replaceAll(" - ", ", ") + ")", false, false);
   } catch (err) {
     setStatus("Request failed: " + err.message, false, true);
+    showOutputPlaceholder();
   }
 
   generating = false;
@@ -1209,9 +1243,21 @@ restoreSbsView();
 /** Stage images currently visible in the Output panel, in display order. */
 let lightboxItems = [];
 let lightboxIndex = 0;
+/** The button that opened the lightbox, to give focus back on close. */
+let lightboxOpener = null;
+
+/** The pictures in viewing order: the steps first, the pair last. */
+const lightboxStages = [
+  [stageOriginal, stageOriginalImg],
+  [stageSplat, stageSplatImg],
+  [stageDepth, stageDepthImg],
+  [stageWarp, stageWarpImg],
+  [stageSbs, stageSbsImg],
+];
 
 function visibleStageImages() {
-  return Array.from($$(".stage-card")).filter((card) => !card.hidden).map((card) => card.querySelector(".stage-img"));
+  if (pipelineStages.classList.contains("hidden")) return [];
+  return lightboxStages.filter(([card]) => !card.hidden).map(([, img]) => img);
 }
 
 function showLightboxItem(index) {
@@ -1220,14 +1266,14 @@ function showLightboxItem(index) {
   lightboxIndex = index;
   lightboxImg.src = img.currentSrc || img.src;
   lightboxImg.alt = img.alt;
-  const label = img.closest(".stage-card").querySelector(".stage-label");
-  lightboxCaption.textContent = label ? label.textContent : "";
+  lightboxCaption.textContent = img.dataset.caption || "";
   const multiple = lightboxItems.length > 1;
   lightboxPrev.hidden = !multiple;
   lightboxNext.hidden = !multiple;
 }
 
-function openLightbox(img) {
+function openLightbox(img, opener) {
+  lightboxOpener = opener || null;
   lightboxItems = visibleStageImages();
   const index = lightboxItems.indexOf(img);
   if (index < 0) return;
@@ -1241,6 +1287,8 @@ function closeLightbox() {
   lightbox.hidden = true;
   lightboxImg.removeAttribute("src");
   document.body.classList.remove("lightbox-open");
+  if (lightboxOpener) lightboxOpener.focus();
+  lightboxOpener = null;
 }
 
 function stepLightbox(delta) {
@@ -1249,8 +1297,8 @@ function stepLightbox(delta) {
   showLightboxItem(next);
 }
 
-$$(".stage-img").forEach((img) => {
-  img.addEventListener("click", () => openLightbox(img));
+$$(".stage-open").forEach((button) => {
+  button.addEventListener("click", () => openLightbox(button.querySelector(".stage-img"), button));
 });
 
 // Clicking the backdrop closes; clicks on the image or buttons do not.
