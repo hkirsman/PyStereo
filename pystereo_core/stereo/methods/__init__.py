@@ -45,6 +45,7 @@ def _populate() -> None:
             SharpAlphaMethod,
             SharpAlphaTaichiMethod,
             SharpMeshMethod,
+            SharpMetalMethod,
             SharpSplatMethod,
             SharpTaichiMethod,
         )
@@ -63,6 +64,7 @@ def _populate() -> None:
         registry["ldi_inpaint"] = LdiInpaintMethod
         registry["iterative_fill"] = IterativeFillMethod
         registry["sharp_splat"] = SharpSplatMethod
+        registry["sharp_metal"] = SharpMetalMethod
         registry["sharp_detail"] = SharpDetailMethod
         registry["sharp_hires"] = SharpHiresMethod
         registry["sharp_alpha"] = SharpAlphaMethod
@@ -79,6 +81,7 @@ def _populate() -> None:
 # Active methods first, all deprecated last.
 METHOD_UI_ORDER: tuple[str, ...] = (
     "per_eye_inpaint",
+    "sharp_metal",
     "sharp_taichi",
     "sharp_splat_full",
     "sharp_alpha_full",

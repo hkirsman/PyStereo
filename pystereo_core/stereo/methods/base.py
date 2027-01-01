@@ -38,6 +38,8 @@ class BaseStereoMethod(ABC):
     needs_depth: ClassVar[bool] = True
     #: True when the method can use Taichi for the splat render step.
     uses_taichi: ClassVar[bool] = False
+    #: True when the method renders with metal-gauss where it is installed.
+    uses_metal: ClassVar[bool] = False
 
     SETTING_OVERRIDES: ClassVar[dict[str, Any]] = {}
 

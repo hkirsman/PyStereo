@@ -908,6 +908,13 @@ def api_stereo_methods() -> Any:
             taichi_render_available = is_taichi_available()
         except Exception:
             pass
+        metal_render_available = False
+        try:
+            from pystereo_core.stereo.metal_render import is_metal_available
+
+            metal_render_available = is_metal_available()
+        except Exception:
+            pass
         result = []
         for name, cls in list_methods_for_ui():
             if not cls.needs_depth and not sharp_code:
@@ -920,11 +927,13 @@ def api_stereo_methods() -> Any:
                 "default": name == DEFAULT_METHOD,
                 "ui_info": cls.ui_info,
                 "uses_taichi": bool(getattr(cls, "uses_taichi", False)),
+                "uses_metal": bool(getattr(cls, "uses_metal", False)),
             }
             result.append(entry)
         return jsonify({
             "methods": result,
             "taichi_render_available": taichi_render_available,
+            "metal_render_available": metal_render_available,
         })
     except Exception as exc:
         LOGGER.exception("Failed to list stereo methods")
