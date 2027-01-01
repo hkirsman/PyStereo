@@ -97,6 +97,7 @@ let depthModelStatus = {};
 let methodMeta = {};
 let defaultMethodName = "per_eye_inpaint";
 let taichiRenderAvailable = false;
+let metalRenderAvailable = false;
 
 function methodOptionLabel(m) {
   let label = m.label;
@@ -111,6 +112,15 @@ function taichiRenderNote(meta) {
     return "Render: Taichi (Metal/GPU).";
   }
   return "Render: torch fallback in this build (same output, slower splat step).";
+}
+
+function metalRenderNote(meta) {
+  if (!meta || !meta.uses_metal) return "";
+  if (metalRenderAvailable) {
+    return "Metal render: available on this machine.";
+  }
+  const fallback = taichiRenderAvailable ? "the Taichi renderer" : "the slower torch renderer";
+  return `Metal render: not available here - needs Apple Silicon and metal-gauss 0.4 or later, so this method uses ${fallback}.`;
 }
 
 function refreshMethodOptionLabels() {
@@ -660,7 +670,7 @@ function updateMethodInfo() {
   const method = methodSelect.value || defaultMethodName;
   const meta = methodMeta[method];
   let text = (meta && meta.ui_info) || "";
-  const renderNote = taichiRenderNote(meta);
+  const renderNote = metalRenderNote(meta) || taichiRenderNote(meta);
   if (renderNote) {
     text = text ? `${text}\n\n${renderNote}` : renderNote;
   }
@@ -818,6 +828,9 @@ async function loadMethods() {
     if (typeof data.taichi_render_available === "boolean") {
       taichiRenderAvailable = data.taichi_render_available;
     }
+    if (typeof data.metal_render_available === "boolean") {
+      metalRenderAvailable = data.metal_render_available;
+    }
     if (!Array.isArray(methods) || methods.length === 0) {
       setStatus("No stereo methods available in this build.", false, true);
       return;
@@ -955,6 +968,7 @@ btnGenerate.addEventListener("click", async () => {
     const dims = data.width && data.height ? data.width + "x" + data.height : "";
     const methodUsed = data.method || "default";
     const backendNote =
+      data.render_backend === "metal" ? " - Metal render" :
       data.render_backend === "taichi" ? " - Taichi render" :
       data.render_backend === "torch" ? " - torch render" : "";
     const cacheNote =

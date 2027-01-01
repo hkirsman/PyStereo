@@ -11,6 +11,8 @@ Two variants that bypass the depth-map pipeline entirely:
 - ``sharp_hires``: sharp_detail with SHARP run at 2688^2 (1344^2 grid).
 - ``sharp_alpha``: sharp_hires with depth-sorted alpha compositing.
 - ``sharp_alpha_taichi``: sharp_alpha via the taichi tile rasteriser.
+- ``sharp_metal``: pure splat render by metal-gauss on Apple Silicon -
+  standard 3D Gaussian splatting with no cap on a splat's size.
 
 SHARP weights are research-only (Apple ML Research license). These
 methods are opt-in and clearly labelled non-commercial.
@@ -35,6 +37,25 @@ from pystereo_core.stereo.timing import record_step
 logger = logging.getLogger(__name__)
 
 BASELINE_M = 0.063
+
+
+def render_backend(mode: RenderMode) -> str:
+    """Which renderer actually ran for *mode*: metal, taichi or torch.
+
+    Asked after the render, so a metal-gauss kernel build that failed during
+    it already reads as unavailable.
+    """
+    if mode == "metal":
+        from pystereo_core.stereo.metal_render import is_metal_available
+
+        if is_metal_available():
+            return "metal"
+        mode = "alpha_taichi"
+    if mode == "alpha_taichi":
+        from pystereo_core.stereo.taichi_render import is_taichi_available
+
+        return "taichi" if is_taichi_available() else "torch"
+    return "torch"
 
 
 class _SharpBase(BaseStereoMethod):
@@ -100,12 +121,7 @@ class _SharpBase(BaseStereoMethod):
         )
         record_step(intermediates, "Splat render", time.perf_counter() - t0)
         if intermediates is not None:
-            backend = "torch"
-            if self._render_mode == "alpha_taichi":
-                from pystereo_core.stereo.taichi_render import is_taichi_available
-
-                backend = "taichi" if is_taichi_available() else "torch"
-            intermediates["render_backend"] = backend
+            intermediates["render_backend"] = render_backend(self._render_mode)
 
         if intermediates is not None:
             if "center_rgb" in result:
@@ -221,6 +237,28 @@ class SharpAlphaTaichiMethod(_SharpBase):
     _detail_transfer: ClassVar[bool] = True
     _internal: ClassVar[int] = 2688
     _render_mode: ClassVar[RenderMode] = "alpha_taichi"
+
+
+class SharpMetalMethod(_SharpBase):
+    name: ClassVar[str] = "sharp_metal"
+    label: ClassVar[str] = "SHARP Metal"
+    description: ClassVar[str] = (
+        "Pure splat render of SHARP's prediction by metal-gauss, a standard "
+        "3D Gaussian splatting rasteriser in Metal kernels: every splat at "
+        "its full size, sorted and alpha-blended. Cleaner edges and smoother "
+        "surfaces than the other SHARP renderers, and the fastest render "
+        "step. Apple Silicon only; needs metal-gauss 0.4 or later and ninja "
+        "(pip install 'metal-gauss>=0.4' ninja), and builds its kernels on "
+        "first use. Falls back to the taichi renderer otherwise. "
+        "Research-only license."
+    )
+    ui_info: ClassVar[str] = (
+        "SHARP's prediction drawn by a Metal splat renderer on Apple "
+        "Silicon: cleanest SHARP edges, fastest render step. The result "
+        "line shows whether Metal or a fallback rendered it."
+    )
+    _render_mode: ClassVar[RenderMode] = "metal"
+    uses_metal: ClassVar[bool] = True
 
 
 class SharpDepthMethod(_SharpBase):

@@ -36,5 +36,10 @@ plyfile
 # (wheels for Python 3.9-3.13; torch fallback is used without it)
 # taichi
 
+# Optional, Apple Silicon only: Metal splat rasteriser for sharp_metal
+# (MIT; builds its kernels on first use; 0.2.x crashes with current PyTorch)
+# metal-gauss>=0.4
+# ninja
+
 # Optional: Qt desktop GUI
 # PySide6-Essentials
