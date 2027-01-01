@@ -231,6 +231,7 @@ class SharpAlphaMethod(_SharpBase):
 class SharpAlphaTaichiMethod(_SharpBase):
     name: ClassVar[str] = "sharp_alpha_taichi"
     label: ClassVar[str] = "SHARP Alpha (taichi)"
+    deprecated: ClassVar[bool] = True
     description: ClassVar[str] = (
         "Same output as sharp_alpha, rendered by a taichi tile rasteriser "
         "on Metal/GPU: the render step drops from about 2 min to under a "
@@ -239,9 +240,10 @@ class SharpAlphaTaichiMethod(_SharpBase):
         "back to the torch renderer otherwise. Research-only license."
     )
     ui_info: ClassVar[str] = (
-        "Blended SHARP edges with SHARP run at a larger size, keeping the "
-        "photo's own pixels wherever the camera saw them. The larger "
-        "prediction takes about 1.5 minutes. The result line shows whether "
+        "Deprecated: its larger SHARP prediction takes about 1.5 minutes "
+        "and over 30 GB of memory per photo, for no better picture than "
+        "SHARP Metal. Blended SHARP edges, keeping the photo's own pixels "
+        "wherever the camera saw them. The result line shows whether "
         "Taichi or the torch fallback rendered it."
     )
     uses_taichi: ClassVar[bool] = True

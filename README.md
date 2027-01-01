@@ -290,7 +290,7 @@ the disocclusion band beside depth edges is generated.
 | `sharp_detail` | SHARP Detail (Deprecated) | SHARP splat | Same SHARP splat geometry as sharp_splat, but colour is re-sampled from the original photo wherever the original camera could see that surface (most pixels; splat colour only in the disoccluded band). Full photo sharpness, same 3D geometry. Research-only license. |
 | `sharp_hires` | SHARP Hi-res Detail (Deprecated) | SHARP splat | sharp_detail with SHARP run at 2688^2 instead of 1536^2 (1344^2 Gaussian grid, 3.6 M Gaussians): tighter silhouettes and a visibly sharper disocclusion band. ~5x slower prediction (about 95 s on an M-series Mac), 3x memory. Experimental - outside the model's training resolution. Research-only license. |
 | `sharp_alpha` | SHARP Alpha (Deprecated) | SHARP splat | sharp_hires rendered with proper 3DGS compositing: Gaussians depth-sorted per pixel and alpha-blended front to back, median depth. Cleanest silhouettes and sharpest disocclusion band of the SHARP methods. Slow: about 2 min per photo on an M-series Mac (the per-pixel sort runs in torch). Research-only license. |
-| `sharp_alpha_taichi` | SHARP Alpha (taichi) | SHARP splat | Same output as sharp_alpha, rendered by a taichi tile rasteriser on Metal/GPU: the render step drops from about 2 min to under a second, leaving SHARP prediction (~90 s at 2688^2) as the only cost. Needs taichi (pip install taichi, Python <= 3.13); falls back to the torch renderer otherwise. Research-only license. |
+| `sharp_alpha_taichi` | SHARP Alpha (taichi) (Deprecated) | SHARP splat | Same output as sharp_alpha, rendered by a taichi tile rasteriser on Metal/GPU: the render step drops from about 2 min to under a second, leaving SHARP prediction (~90 s at 2688^2) as the only cost. Needs taichi (pip install taichi, Python <= 3.13); falls back to the torch renderer otherwise. Research-only license. |
 
 On Apple Silicon with metal-gauss installed, `sharp_metal` gives the
 cleanest picture at SHARP's stock size: the other renderers either keep
@@ -299,17 +299,21 @@ splat at 7 px on screen (the taichi and torch alpha renderers), while
 metal-gauss draws every splat in full. metal-gauss 0.2 crashes with
 current PyTorch; use 0.4 or later.
 
-Elsewhere, `sharp_alpha_full` is the fast choice (render under a second
-at SHARP's stock size), and `sharp_alpha_taichi` runs SHARP at 2688^2
-(a prediction of about 90 s) and keeps the photo's own pixels wherever
-the camera saw them. The deprecated SHARP methods keep only the front
-splat per pixel (`sharp_splat`, `sharp_taichi`, `sharp_splat_full`,
+Elsewhere, `sharp_alpha_full` is the choice: the same SHARP prediction,
+blended by Taichi with each splat capped at 7 px. On one 2048x1536
+photo on an M4 with 32 GB, both take about 14 s per new photo (11 s of
+it SHARP's prediction) and peak at about 17 GB.
+
+The other SHARP methods are deprecated. Five keep only the front splat
+per pixel (`sharp_splat`, `sharp_taichi`, `sharp_splat_full`,
 `sharp_detail`, `sharp_hires`), which makes faces soft and outlines look
-cut out; warp and fill from SHARP's depth (`sharp_depth`), which leaves
-the background misaligned behind people; or repeat `sharp_alpha_taichi`
-with a renderer about 17x slower (`sharp_alpha`). Taichi 1.7 has wheels for
-Python 3.9-3.13 only; on a 3.14 venv the taichi methods use the torch
-renderer instead - the result line in the web UI shows which renderer
+cut out. `sharp_depth` warps and fills from SHARP's depth, which leaves
+the background misaligned behind people. `sharp_alpha_taichi` runs SHARP
+at 2688^2, about 90 s and 36 GB per photo, for no better picture, and
+`sharp_alpha` is the same with a renderer about 17x slower.
+
+Taichi 1.7 has wheels for Python 3.9-3.13 only; on a 3.14 venv the
+taichi methods use the torch renderer instead - the result line in the web UI shows which renderer
 actually ran. The SHARP predictor stays loaded between photos (about
 8 s saved per photo after the first) and unloads after 60 s idle.
 
