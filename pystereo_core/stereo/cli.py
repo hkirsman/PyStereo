@@ -9,7 +9,12 @@ from pathlib import Path
 
 from PIL import Image
 
-from pystereo_core.stereo.config import InpaintBackendName, StereoSettings
+from pystereo_core.stereo.config import (
+    FALLBACK_METHOD,
+    InpaintBackendName,
+    StereoSettings,
+    default_method,
+)
 from pystereo_core.stereo.methods import available_methods
 from pystereo_core.stereo.pipeline import StereoPipeline
 
@@ -64,7 +69,7 @@ def _build_parser() -> argparse.ArgumentParser:
         default=None,
         choices=sorted(available_methods()),
         help="Stereo method (default: sharp_metal, or per_eye_inpaint "
-        "without the ml-sharp code)",
+        "with --depth or without the ml-sharp code)",
     )
     parser.add_argument(
         "--no-heal",
@@ -148,6 +153,11 @@ def main(argv: list[str] | None = None) -> int:
             )
             return 1
 
+    if not args.method:
+        # A given depth map is only read by the depth-map methods; otherwise
+        # the default, which falls back itself where SHARP cannot run.
+        args.method = FALLBACK_METHOD if args.depth is not None else default_method()
+
     input_path: Path = args.input.expanduser().resolve()
     if not input_path.is_file():
         logger.error("Input not found: %s", input_path)
@@ -160,6 +170,7 @@ def main(argv: list[str] | None = None) -> int:
         output_path = output_path.expanduser().resolve()
 
     settings = StereoSettings(
+        stereo_method=args.method,
         divergence_ratio=args.divergence / 100.0,
         max_processing_dim=max(512, args.max_dim),
         inpaint_backend=args.inpaint,  # type: ignore[arg-type]
