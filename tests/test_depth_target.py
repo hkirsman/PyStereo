@@ -15,7 +15,6 @@ import pytest
 from PIL import Image
 
 from pystereo_core.stereo.notes import (
-    BASELINE_MAX_M,
     baseline_for_depth_target,
     depth_range,
 )
@@ -124,11 +123,24 @@ def _two_planes(h: int = 64, w: int = 96, near: float = 1.0, far: float = 4.0) -
 
 
 def test_the_depth_range_is_the_nearest_subject_and_the_background() -> None:
-    depth = _two_planes()
+    # 32 x 32 cells of 8 px: one cell is about 0.1% of them.
+    depth = _two_planes(h=256, w=256)
+    depth[100:140, 100:140] = 1.0
     depth[0, 0] = 0.05  # one stray splat right in front of the camera
     depth[5:9, 5:9] = np.nan  # a hole
 
     assert depth_range(depth) == pytest.approx((1.0, 4.0))
+
+
+def test_a_small_object_close_to_the_camera_counts_as_the_nearest() -> None:
+    # A railing along the bottom: 16 of 1024 cells, about 1.6%.
+    depth = _two_planes(h=256, w=256)
+    depth[248:256, 0:128] = 0.3
+
+    near, far = depth_range(depth)
+
+    assert near == pytest.approx(0.3)
+    assert far == pytest.approx(4.0)
 
 
 @pytest.mark.parametrize("target", [0.005, 0.015, 0.03, 0.1])
@@ -161,12 +173,16 @@ def test_an_empty_depth_buffer_keeps_the_default_baseline() -> None:
     assert math.isnan(choice.near_z)
 
 
-def test_a_distant_scene_is_clamped_to_the_widest_baseline() -> None:
+def test_a_distant_scene_gets_a_baseline_wider_than_half_a_metre() -> None:
+    f_px, width, target = 80.0, 96, 0.05
     choice = baseline_for_depth_target(
-        _two_planes(near=500.0, far=520.0), 80.0, 96, 0.1, 0.063,
+        _two_planes(near=500.0, far=520.0), f_px, width, target, 0.063,
     )
 
-    assert choice.baseline_m == BASELINE_MAX_M
+    spread = f_px * choice.baseline_m * (1 / 500.0 - 1 / 520.0)
+    assert choice.fitted
+    assert choice.baseline_m > 0.5
+    assert spread == pytest.approx(target * width, abs=1.0)
 
 
 # -- the SHARP renderer, on a fake prediction ----------------------------------
@@ -250,6 +266,17 @@ def test_depth_map_methods_spread_near_to_far_over_the_target(target: float) -> 
 
     # Each eye shifts by depth * max_disp / 2 in opposite directions.
     assert max_disp * (0.8 - 0.2) == pytest.approx(target * width)
+
+
+def test_a_small_near_object_sets_the_depth_map_spread() -> None:
+    width, target = 400, 0.03
+    depth = np.full((256, width), 0.2, np.float32)
+    depth[:, width // 2:] = 0.6
+    depth[248:256, 0:96] = 0.9  # a railing: 12 of 1600 cells, under 1%
+
+    max_disp = target_max_disparity(depth, width, target)
+
+    assert max_disp * (0.9 - 0.2) == pytest.approx(target * width)
 
 
 def test_a_flat_depth_map_is_not_stretched_without_limit() -> None:

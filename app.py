@@ -68,7 +68,7 @@ def _settings_path() -> Path:
 
 _USER_SETTINGS_KEYS = frozenset({
     "depth_model", "max_dim", "method",
-    # Parallax choice for the web UI's own runs; /transform never reads it
+    # Depth choice for the web UI's own runs; /transform never reads it
     # (an absent depth_target there keeps each method's own depth).
     "depth_target",
     # Cache & memory (see the "Cache & memory" panel in the web UI)

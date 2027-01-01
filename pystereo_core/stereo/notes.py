@@ -74,17 +74,35 @@ def converge_distance(
     return z if math.isfinite(z) and z > 0 else default_m
 
 
-#: Range a per-photo baseline is clamped to, in SHARP's (roughly metric)
-#: units. Distant scenes such as aerial shots need the wide end.
-BASELINE_MIN_M = 0.002
-BASELINE_MAX_M = 0.5
 #: Side of the square cells the depth buffer is reduced to before measuring
 #: the depth range: each cell keeps its nearest visible depth.
 DEPTH_CELL_PX = 8
 #: Percentiles of the per-cell nearest depth taken as the nearest subject
-#: and the far background, so a few stray splats do not decide either.
-NEAR_PERCENTILE = 2.0
-FAR_PERCENTILE = 98.0
+#: and the far background. Tight enough that a single stray splat does not
+#: decide either, loose enough to keep a small real object close to the
+#: camera (a railing across the bottom of a frame can cover under 2% of it).
+NEAR_PERCENTILE = 0.5
+FAR_PERCENTILE = 99.5
+
+
+def nearest_per_cell(
+    values: np.ndarray, cell_px: int, *, nearer_is_larger: bool,
+) -> np.ndarray:
+    """Nearest value in each ``cell_px`` square cell, as a flat array.
+
+    *values* holds depth (smaller is nearer) or normalised inverse depth
+    (larger is nearer). Non-finite entries are holes; cells that are all
+    holes are left out.
+    """
+    fill = -np.inf if nearer_is_larger else np.inf
+    v = np.where(np.isfinite(values), values, fill).astype(np.float64)
+    h, w = v.shape
+    hp, wp = -(-h // cell_px) * cell_px, -(-w // cell_px) * cell_px
+    padded = np.full((hp, wp), fill)
+    padded[:h, :w] = v
+    blocks = padded.reshape(hp // cell_px, cell_px, wp // cell_px, cell_px)
+    cells = blocks.max(axis=(1, 3)) if nearer_is_larger else blocks.min(axis=(1, 3))
+    return cells[np.isfinite(cells)]
 
 
 @dataclass(frozen=True)
@@ -110,13 +128,8 @@ def depth_range(
     visible depth (NaN and non-positive pixels are holes), then the
     ``NEAR_PERCENTILE`` / ``FAR_PERCENTILE`` of those cells are taken.
     """
-    d = np.where(np.isfinite(depth) & (depth > 0), depth, np.inf).astype(np.float64)
-    h, w = d.shape
-    hp, wp = -(-h // cell_px) * cell_px, -(-w // cell_px) * cell_px
-    padded = np.full((hp, wp), np.inf)
-    padded[:h, :w] = d
-    cells = padded.reshape(hp // cell_px, cell_px, wp // cell_px, cell_px).min(axis=(1, 3))
-    cells = cells[np.isfinite(cells)]
+    d = np.where(np.isfinite(depth) & (depth > 0), depth, np.nan)
+    cells = nearest_per_cell(d, cell_px, nearer_is_larger=False)
     if cells.size == 0:
         return None
     near = float(np.percentile(cells, NEAR_PERCENTILE))
@@ -135,10 +148,11 @@ def baseline_for_depth_target(
 
     *depth_target* is the wanted nearest-to-far disparity as a share of one
     eye's *width*. The spread is ``f_px * B * (1/near_z - 1/far_z)``, so
-    ``B = depth_target * width / (f_px * (1/near_z - 1/far_z))``, clamped to
-    ``BASELINE_MIN_M`` - ``BASELINE_MAX_M``. Convergence shifts both eyes
-    and leaves the spread alone. A photo with no measurable range
-    (``far_z <= near_z``) keeps *default_m*.
+    ``B = depth_target * width / (f_px * (1/near_z - 1/far_z))``, with no
+    upper limit: distant scenes such as aerial shots need a wide baseline.
+    Convergence shifts both eyes and leaves the spread alone. A photo with
+    no measurable range (``far_z <= near_z``), or one that would give a
+    baseline that is not a finite positive number, keeps *default_m*.
     """
     rng = depth_range(depth)
     if rng is None:
@@ -150,7 +164,10 @@ def baseline_for_depth_target(
             default_m, near, far, f_px * default_m * max(inv_span, 0.0), fitted=False,
         )
     b = depth_target * width / (f_px * inv_span)
-    b = min(BASELINE_MAX_M, max(BASELINE_MIN_M, b))
+    if not math.isfinite(b) or b <= 0:
+        return BaselineChoice(
+            default_m, near, far, f_px * default_m * inv_span, fitted=False,
+        )
     return BaselineChoice(b, near, far, f_px * b * inv_span, fitted=True)
 
 

@@ -98,18 +98,19 @@ spread only, not where the scene sits relative to the frame: a caller that
 places the pair itself still shifts it.
 
 SHARP methods pick the camera baseline per photo: they measure the nearest
-subject and the far background in SHARP's prediction (a low and the 98th
-percentile of the nearest depth in small cells, so stray splats do not
-decide) and solve for the baseline that gives the requested spread,
-clamped to 2 mm - 0.5 m. SHARP's depth scale is only a guess, but the target
+subject and the far background in SHARP's prediction (the 0.5th and 99.5th
+percentile of the nearest depth in 8 px cells, so a stray splat does not
+decide but a small object close to the camera still counts) and solve for
+the baseline that gives the requested spread, with no upper limit, since
+distant scenes such as aerial shots need a wide one. SHARP's depth scale is only a guess, but the target
 is measured in pixels of the result, so that error cancels out. A photo
 with no measurable depth range keeps the default baseline. The depth-map
-methods scale their disparity so the 2nd to 98th percentile of the depth
-map spans the target; a nearly flat map (a span under 5% of the depth
+methods measure their depth map the same way and scale their disparity so
+that range spans the target; a nearly flat map (a span under 5% of the depth
 range) is scaled as if it spanned 5%, so noise is not stretched into
 depth. The log names the target, the measured depths, the
 baseline and the resulting spread. The web UI always sends the field with
-its own runs, from its "Parallax" setting (3% unless changed); only
+its own runs, from its "Depth" setting (3% unless changed); only
 `/transform` without the field keeps each method's own depth.
 
 ```bash
