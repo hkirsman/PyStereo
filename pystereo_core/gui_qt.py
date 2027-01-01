@@ -173,18 +173,21 @@ class PyStereoQtWindow(QMainWindow):
         self._recursive_chk = QCheckBox("Include subfolders")
         self._recursive_chk.setChecked(True)
         row2.addWidget(self._recursive_chk)
-        row2.addWidget(QLabel("Depth model"))
+        # Method first: it decides whether the depth controls after it show.
+        row2.addWidget(QLabel("Method"))
+        self._method_combo = QComboBox()
+        self._method_combo.setMinimumWidth(160)
+        row2.addWidget(self._method_combo)
+        self._depth_model_label = QLabel("Depth model")
+        row2.addWidget(self._depth_model_label)
         self._depth_model_combo = QComboBox()
         self._depth_model_combo.setMinimumWidth(140)
         self._depth_model_combo.addItem("Small (~95 MB)", "small")
         self._depth_model_combo.addItem("Base (~400 MB)", "base")
         self._depth_model_combo.addItem("Large (~1.3 GB)", "large")
         row2.addWidget(self._depth_model_combo)
-        row2.addWidget(QLabel("Method"))
-        self._method_combo = QComboBox()
-        self._method_combo.setMinimumWidth(160)
-        row2.addWidget(self._method_combo)
-        row2.addWidget(QLabel("Max dim"))
+        self._max_dim_label = QLabel("Max dim")
+        row2.addWidget(self._max_dim_label)
         self._max_dim_spin = QSpinBox()
         self._max_dim_spin.setRange(512, 3072)
         self._max_dim_spin.setSingleStep(128)
@@ -270,12 +273,30 @@ class PyStereoQtWindow(QMainWindow):
 
         self._depth_model_combo.currentIndexChanged.connect(self._on_setting_changed)
         self._method_combo.currentIndexChanged.connect(self._on_setting_changed)
+        self._method_combo.currentIndexChanged.connect(self._sync_depth_widgets)
+        self._sync_depth_widgets()
         self._max_dim_spin.valueChanged.connect(self._on_setting_changed)
         self._depth_target_combo.currentIndexChanged.connect(self._on_setting_changed)
         self._model_timer = QTimer(self)
         self._model_timer.timeout.connect(self._poll_model)
         self._model_timer.start(1500)
         self._poll_model()
+
+    def _selected_method_needs_depth(self) -> bool:
+        return self._method_needs_depth.get(self._method_combo.currentData() or "", True)
+
+    def _sync_depth_widgets(self) -> None:
+        """Show "Depth model" and "Max dim" only for methods that use them.
+
+        SHARP methods predict their own 3D scene and render at the photo's
+        own size, so neither applies to them - as in the web UI.
+        """
+        visible = self._selected_method_needs_depth()
+        for widget in (
+            self._depth_model_label, self._depth_model_combo,
+            self._max_dim_label, self._max_dim_spin,
+        ):
+            widget.setVisible(visible)
 
     def _load_saved_settings(self) -> None:
         s = _load_settings()
@@ -307,6 +328,8 @@ class PyStereoQtWindow(QMainWindow):
         })
 
     def _populate_methods(self) -> None:
+        #: Whether each method in the picker needs a depth map.
+        self._method_needs_depth: dict[str, bool] = {}
         try:
             from pystereo_core.stereo.methods import available_methods
 
@@ -316,6 +339,7 @@ class PyStereoQtWindow(QMainWindow):
                 cls = methods[name]
                 label = getattr(cls, "label", name)
                 self._method_combo.addItem(label, name)
+                self._method_needs_depth[name] = bool(getattr(cls, "needs_depth", True))
             default_idx = self._method_combo.findData("per_eye_inpaint")
             if default_idx >= 0:
                 self._method_combo.setCurrentIndex(default_idx)
@@ -487,16 +511,22 @@ class PyStereoQtWindow(QMainWindow):
         depth_target: float,
         output_dir: Path | None,
     ) -> None:
-        import numpy as np
         from PIL import Image
 
-        from pystereo_core.depth import DepthEstimator
         from pystereo_core.registry import get_registry
         from pystereo_core.stereo.config import StereoSettings
+        from pystereo_core.stereo.methods import available_methods
+
+        # SHARP methods predict their own 3D scene: no depth model to load,
+        # and no depth pass per photo.
+        needs_depth = bool(available_methods()[method].needs_depth)
 
         registry = get_registry()
         registry.detect_gpu()
-        registry.replace(DepthEstimator(model_size=depth_model_size))
+        if needs_depth:
+            from pystereo_core.depth import DepthEstimator
+
+            registry.replace(DepthEstimator(model_size=depth_model_size))
         registry.enabled = True
 
         from dataclasses import replace as dc_replace
@@ -509,8 +539,8 @@ class PyStereoQtWindow(QMainWindow):
         )
         pipeline, predict_lock = self._batch_models(settings)
 
-        depth_model = registry.get("depth")
-        if depth_model is None:
+        depth_model = registry.get("depth") if needs_depth else None
+        if needs_depth and depth_model is None:
             self._bridge.server_log.emit("Depth model not available.")
             return
 
@@ -522,13 +552,9 @@ class PyStereoQtWindow(QMainWindow):
                 t0 = time.perf_counter()
                 rgb = Image.open(img_path).convert("RGB")
                 with predict_lock:
-                    if hasattr(depth_model, "process_raw"):
-                        depth_f32 = depth_model.process_raw(rgb)
-                    else:
-                        depth_pil = depth_model.process(rgb)
-                        depth_f32 = np.array(depth_pil.convert("L"), dtype=np.float32) / 255.0
-
-                    sbs_img = pipeline.synthesize(rgb, depth_f32, method=method)
+                    sbs_img = pipeline.synthesize_with_depth_estimator(
+                        rgb, depth_model, method=method,
+                    )
 
                 if output_dir:
                     out_path = output_dir / f"{img_path.stem}_sbs.jpg"
