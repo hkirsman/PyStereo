@@ -68,6 +68,8 @@ def _settings_path() -> Path:
 
 _USER_SETTINGS_KEYS = frozenset({
     "depth_model", "max_dim", "method",
+    # Web UI only: leave deprecated methods out of the picker.
+    "hide_deprecated",
     # Depth choice for the web UI's own runs; /transform never reads it
     # (an absent depth_target there keeps each method's own depth).
     "depth_target",

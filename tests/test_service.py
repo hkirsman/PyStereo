@@ -135,6 +135,11 @@ def test_saving_one_setting_keeps_the_others(client: Any) -> None:
     assert client.get("/api/settings").get_json() == {"outputs_keep": 3, "service_enabled": True}
 
 
+def test_the_hide_deprecated_choice_is_stored(client: Any) -> None:
+    client.put("/api/settings", json={"hide_deprecated": False})
+    assert client.get("/api/settings").get_json() == {"hide_deprecated": False}
+
+
 def test_unknown_settings_are_not_stored(web: ModuleType, client: Any) -> None:
     client.put("/api/settings", json={"outputs_keep": 3, "admin": True})
     assert client.get("/api/settings").get_json() == {"outputs_keep": 3}
