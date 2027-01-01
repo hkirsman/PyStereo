@@ -417,6 +417,22 @@ def _require_model_ready() -> Optional[tuple[Any, int]]:
     return _model_not_ready_response()
 
 
+def _require_sharp_ready() -> Optional[tuple[Any, int]]:
+    """503 like ``_require_model_ready`` while the SHARP checkpoint is missing.
+
+    Without it a SHARP method fails deep in the prediction, as a 500.
+    """
+    status = _attach_sharp_status({})
+    if status["sharp_ready"]:
+        return None
+    code = (
+        "sharp_model_downloading"
+        if status["sharp_downloading"]
+        else "sharp_model_not_ready"
+    )
+    return jsonify({"error": code, "model": status}), 503
+
+
 # ---------------------------------------------------------------------------
 # Routes - static
 # ---------------------------------------------------------------------------
@@ -1040,6 +1056,11 @@ def transform() -> Any:
         if blocked is not None:
             gui_log("  Failed - stereo model not ready (download required)")
             return blocked
+    else:
+        blocked = _require_sharp_ready()
+        if blocked is not None:
+            gui_log("  Failed - SHARP model not downloaded")
+            return blocked
     gui_log(f"Generating stereo SBS for {name}...")
 
     t0 = time.perf_counter()
@@ -1271,10 +1292,9 @@ def api_generate() -> Any:
     except ValueError:
         pass
 
-    if gen_needs_depth:
-        blocked = _require_model_ready()
-        if blocked is not None:
-            return blocked
+    blocked = _require_model_ready() if gen_needs_depth else _require_sharp_ready()
+    if blocked is not None:
+        return blocked
 
     OUTPUTS_DIR.mkdir(parents=True, exist_ok=True)
     result_id = str(uuid.uuid4())
