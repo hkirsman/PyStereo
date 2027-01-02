@@ -7,6 +7,8 @@ via PyTorch (CPU / MPS / CUDA). Weights download on first use.
 PyStereo is a standalone stereo synthesis service designed to be used on its own
 or integrated into any application that needs 2D-to-SBS conversion over HTTP.
 
+![The PyStereo web UI with a photo converted to a side-by-side stereo pair by SHARP Metal](docs/images/web-ui.jpg)
+
 ## Setup (macOS / Linux)
 
 ```bash
