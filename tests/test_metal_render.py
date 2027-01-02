@@ -100,9 +100,12 @@ def test_a_failed_kernel_build_falls_back_and_stops_trying(
     np.testing.assert_allclose(rgb, scene.render(0.0, 0.0, mode="alpha_taichi")[0])
 
 
-def test_the_camera_and_depth_handed_to_metal_gauss(
-    scene: SharpScene, monkeypatch: pytest.MonkeyPatch,
-) -> None:
+def _stand_in_metal_gauss(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
+    """Put a stand-in ``metal_gauss.api.render`` in place; returns its call log.
+
+    It paints every pixel in the first splat's colour at half coverage, and
+    leaves the top-left pixel empty.
+    """
     seen: list[dict[str, Any]] = []
 
     def fake_render(means: Any, quats: Any, scales: Any, opac: Any, sh: Any,
@@ -118,6 +121,13 @@ def test_the_camera_and_depth_handed_to_metal_gauss(
     api.render = fake_render  # type: ignore[attr-defined]
     monkeypatch.setitem(sys.modules, "metal_gauss", types.ModuleType("metal_gauss"))
     monkeypatch.setitem(sys.modules, "metal_gauss.api", api)
+    return seen
+
+
+def test_the_camera_and_depth_handed_to_metal_gauss(
+    scene: SharpScene, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seen = _stand_in_metal_gauss(monkeypatch)
 
     rgb, depth, holes = metal_render.composite_metal(scene, eye_x=-0.03, cx_shift=-4.0)
 
@@ -134,6 +144,45 @@ def test_the_camera_and_depth_handed_to_metal_gauss(
     assert holes[0, 0] == 255 and holes[1, 1] == 0
     # Colour is divided by coverage too, like the other compositors.
     assert rgb[1, 1] == pytest.approx(scene.colors[0].cpu().numpy().tolist())
+
+
+def test_without_depth_metal_gauss_draws_the_colour_pass_only(
+    scene: SharpScene, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seen = _stand_in_metal_gauss(monkeypatch)
+    want_rgb, _, want_holes = metal_render.composite_metal(scene, -0.03, -4.0)
+    seen.clear()
+
+    rgb, depth, holes = metal_render.composite_metal(
+        scene, -0.03, -4.0, want_depth=False,
+    )
+
+    assert len(seen) == 1
+    assert depth is None
+    np.testing.assert_array_equal(rgb, want_rgb)
+    np.testing.assert_array_equal(holes, want_holes)
+
+
+@pytest.mark.parametrize(("with_photo", "draws"), [(False, 4), (True, 6)])
+def test_the_stereo_pair_draws_eye_depth_only_for_detail_transfer(
+    tmp_path: Path, metal_state: None, monkeypatch: pytest.MonkeyPatch,
+    with_photo: bool, draws: int,
+) -> None:
+    _set_available(monkeypatch, True)
+    seen = _stand_in_metal_gauss(monkeypatch)
+    npz = _fake_prediction(tmp_path / "scene.npz")
+    scene = SharpScene(str(npz))
+    photo = np.full((scene.height, scene.width, 3), 128, np.uint8) if with_photo else None
+
+    result = render_stereo(
+        str(npz), baseline_m=0.063, converge_m=None, subject_mask=None,
+        photo=photo, mode="metal",
+    )
+
+    # Colour and depth for the centre; colour for each eye, plus depth when
+    # detail transfer needs it.
+    assert len(seen) == draws
+    assert result["depth01"].shape == (scene.height, scene.width)
 
 
 @needs_metal

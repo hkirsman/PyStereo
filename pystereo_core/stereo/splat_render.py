@@ -137,7 +137,8 @@ class SharpScene:
     @torch.no_grad()
     def render(
         self, eye_x: float, cx_shift: float, mode: RenderMode = "zbuf",
-    ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        want_depth: bool = True,
+    ) -> tuple[np.ndarray, np.ndarray | None, np.ndarray]:
         """Render from a camera at (eye_x, 0, 0) with principal point shifted.
 
         ``mode``: ``"zbuf"`` - front-surface z-buffer + blend (fast, soft);
@@ -148,6 +149,11 @@ class SharpScene:
         ``"metal"`` - standard 3D Gaussian splatting via metal-gauss on Apple
         Silicon, with no cap on a splat's size (see ``metal_render``),
         falling back to ``"alpha_taichi"`` when it is not available.
+
+        ``want_depth=False`` tells the renderer the caller has no use for
+        depth. Only metal-gauss gains from that, since it draws depth as a
+        second pass: it then skips the pass and returns ``None`` for depth.
+        The other renderers get depth with the colour and still return it.
 
         Returns (rgb float linear HxWx3, depth HxW metres, hole mask uint8).
         """
@@ -160,7 +166,7 @@ class SharpScene:
 
             if is_metal_available():
                 try:
-                    return composite_metal(self, eye_x, cx_shift)
+                    return composite_metal(self, eye_x, cx_shift, want_depth)
                 except RuntimeError as exc:  # e.g. the kernels did not build
                     mark_unavailable(str(exc))
             mode = "alpha_taichi"
@@ -430,8 +436,19 @@ def render_stereo(
     )
 
     shift = f * baseline_m / (2 * converge_m)
-    l_rgb, l_d, l_h = scene.render(-baseline_m / 2, -shift, mode=mode)
-    r_rgb, r_d, r_h = scene.render(+baseline_m / 2, +shift, mode=mode)
+    # Only detail transfer reads the eyes' depth. The preview and the
+    # disparity notes below take the centre depth: it lines up with the
+    # photo, and convergence and the baseline were picked from it.
+    eye_depth = photo is not None
+    l_rgb, l_d, l_h = scene.render(
+        -baseline_m / 2, -shift, mode=mode, want_depth=eye_depth,
+    )
+    r_rgb, r_d, r_h = scene.render(
+        +baseline_m / 2, +shift, mode=mode, want_depth=eye_depth,
+    )
+    depth01 = depth_to_01(d0)
+    zn = float(np.nanpercentile(d0, 1))
+    zf = float(np.nanpercentile(d0, 99))
 
     def finish(rgb: np.ndarray, holes: np.ndarray) -> np.ndarray:
         img = (linear_to_srgb(rgb) * 255).astype(np.uint8)
@@ -444,15 +461,13 @@ def render_stereo(
         return img
 
     if photo is not None:
+        assert l_d is not None and r_d is not None
         left, l_h = detail_transfer(
             photo, l_rgb, l_d, d0, f, -baseline_m / 2, -shift,
         )
         right, r_h = detail_transfer(
             photo, r_rgb, r_d, d0, f, +baseline_m / 2, +shift,
         )
-        depth01 = depth_to_01(l_d)
-        zn = float(np.nanpercentile(l_d, 1))
-        zf = float(np.nanpercentile(l_d, 99))
         return {
             "left": left,
             "right": right,
@@ -471,9 +486,6 @@ def render_stereo(
             },
         }
 
-    depth01 = depth_to_01(l_d)
-    zn = float(np.nanpercentile(l_d, 1))
-    zf = float(np.nanpercentile(l_d, 99))
     return {
         "left": finish(l_rgb, l_h),
         "right": finish(r_rgb, r_h),
