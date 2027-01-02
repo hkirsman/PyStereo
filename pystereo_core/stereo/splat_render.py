@@ -155,7 +155,9 @@ class SharpScene:
         second pass: it then skips the pass and returns ``None`` for depth.
         The other renderers get depth with the colour and still return it.
 
-        Returns (rgb float linear HxWx3, depth HxW metres, hole mask uint8).
+        Returns (rgb float linear HxWx3, depth HxW metres or ``None``, hole
+        mask uint8). Depth is ``None`` only with ``want_depth=False`` when
+        metal-gauss rendered.
         """
         if mode == "metal":
             from pystereo_core.stereo.metal_render import (

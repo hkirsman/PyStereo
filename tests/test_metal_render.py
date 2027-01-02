@@ -19,6 +19,8 @@ from pystereo_core.stereo.methods.sharp_splat import (  # noqa: E402
     SharpMetalMethod,
     render_backend,
 )
+from pystereo_core.stereo import taichi_full  # noqa: E402
+from pystereo_core.stereo.notes import depth_to_01, disparity_px  # noqa: E402
 from pystereo_core.stereo.splat_render import SharpScene, render_stereo  # noqa: E402
 from test_depth_target import _fake_prediction  # noqa: E402
 
@@ -212,3 +214,35 @@ def test_metal_gauss_hits_the_requested_spread(tmp_path: Path) -> None:
     assert notes["far_z"] == pytest.approx(4.0, rel=0.02)
     spread = f_px * notes["baseline_m"] * (1 / 1.0 - 1 / 4.0)
     assert spread == pytest.approx(target * w, abs=1.0)
+
+
+@pytest.mark.parametrize("renderer", ["splat", "taichi_full"])
+def test_the_preview_and_notes_come_from_the_centre_depth(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, renderer: str,
+) -> None:
+    npz = _fake_prediction(tmp_path / "scene.npz")
+    scene = SharpScene(str(npz))
+    h, w = scene.height, scene.width
+    # Centre 1-4 m left to right, eyes 9-6 m: neither the normalised
+    # preview nor the percentiles of one match the other's.
+    centre = np.tile(np.linspace(1.0, 4.0, w, dtype=np.float32), (h, 1))
+    eyes = centre[:, ::-1] + 5.0
+
+    def fake_render(self: Any, eye_x: float, cx_shift: float,
+                    mode: Any = None, **kw: Any) -> Any:
+        depth = centre if eye_x == 0.0 else eyes
+        return np.zeros((h, w, 3), np.float32), depth, np.zeros((h, w), np.uint8)
+
+    if renderer == "splat":
+        monkeypatch.setattr(SharpScene, "render", fake_render)
+        result = render_stereo(str(npz), 0.063, 2.0, None)
+    else:
+        monkeypatch.setattr(taichi_full.TaichiScene, "render", fake_render)
+        result = taichi_full.render_stereo_taichi(str(npz), 0.063, 2.0, None)
+
+    np.testing.assert_array_equal(result["depth01"], depth_to_01(centre))
+    notes = result["notes"]
+    f = scene.f_px
+    near, far = np.percentile(centre, 1), np.percentile(centre, 99)
+    assert notes["disp_px_near"] == disparity_px(f, 0.063, float(near), 2.0)
+    assert notes["disp_px_far"] == disparity_px(f, 0.063, float(far), 2.0)
