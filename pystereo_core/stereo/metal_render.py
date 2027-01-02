@@ -93,11 +93,11 @@ def composite_metal(
 
     Same camera as ``SharpScene.project``: parallel axes, the principal point
     shifted by *cx_shift* pixels. Returns ``(rgb linear HxWx3, depth HxW
-    metres, holes uint8)`` like the other compositors. Depth is the
-    alpha-weighted mean camera distance, from a second pass that draws each
-    splat's distance as its colour; NaN where nothing was drawn. That pass
-    costs as much as the colour one, so with ``want_depth=False`` it is
-    skipped and depth is ``None``.
+    metres or None, holes uint8)`` like the other compositors, except that
+    depth is ``None`` with ``want_depth=False``. Depth is the alpha-weighted
+    mean camera distance, from a second pass that draws each splat's
+    distance as its colour; NaN where nothing was drawn. That pass costs as
+    much as the colour one, which is why ``want_depth=False`` skips it.
     """
     import torch
     from metal_gauss.api import render
