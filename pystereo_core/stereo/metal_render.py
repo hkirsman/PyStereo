@@ -87,15 +87,17 @@ def mark_unavailable(reason: str) -> None:
 
 
 def composite_metal(
-    scene: SharpScene, eye_x: float, cx_shift: float,
-) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    scene: SharpScene, eye_x: float, cx_shift: float, want_depth: bool = True,
+) -> tuple[np.ndarray, np.ndarray | None, np.ndarray]:
     """Render *scene* from a camera at ``(eye_x, 0, 0)`` with metal-gauss.
 
     Same camera as ``SharpScene.project``: parallel axes, the principal point
     shifted by *cx_shift* pixels. Returns ``(rgb linear HxWx3, depth HxW
-    metres, holes uint8)`` like the other compositors. Depth is the
-    alpha-weighted mean camera distance, from a second pass that draws each
-    splat's distance as its colour; NaN where nothing was drawn.
+    metres or None, holes uint8)`` like the other compositors, except that
+    depth is ``None`` with ``want_depth=False``. Depth is the alpha-weighted
+    mean camera distance, from a second pass that draws each splat's
+    distance as its colour; NaN where nothing was drawn. That pass costs as
+    much as the colour one, which is why ``want_depth=False`` skips it.
     """
     import torch
     from metal_gauss.api import render
@@ -124,10 +126,12 @@ def composite_metal(
         )
 
     rgb, alpha = draw(scene.colors)
-    zsum, _ = draw(z[:, None].expand(-1, 3).contiguous())
     drawn = alpha > HOLE_ALPHA
-    depth = np.full((H, W), np.nan, np.float32)
-    depth[drawn] = zsum[..., 0][drawn] / alpha[drawn]
+    depth: np.ndarray | None = None
+    if want_depth:
+        zsum, _ = draw(z[:, None].expand(-1, 3).contiguous())
+        depth = np.full((H, W), np.nan, np.float32)
+        depth[drawn] = zsum[..., 0][drawn] / alpha[drawn]
     # metal-gauss blends onto a black background, so its colour is scaled by
     # coverage; divide it out, as the torch and taichi compositors do.
     rgb[drawn] /= alpha[drawn][:, None]

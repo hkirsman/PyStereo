@@ -186,8 +186,8 @@ def render_stereo_taichi(
     )
 
     shift = f * baseline_m / (2 * converge_m)
-    l_rgb, l_d, l_h = scene.render(-baseline_m / 2, -shift, mode=mode)
-    r_rgb, r_d, r_h = scene.render(+baseline_m / 2, +shift, mode=mode)
+    l_rgb, _, l_h = scene.render(-baseline_m / 2, -shift, mode=mode)
+    r_rgb, _, r_h = scene.render(+baseline_m / 2, +shift, mode=mode)
 
     def finish(rgb: np.ndarray, holes: np.ndarray) -> np.ndarray:
         img = (_linear_to_srgb(rgb) * 255).astype(np.uint8)
@@ -199,9 +199,10 @@ def render_stereo_taichi(
             )
         return img
 
-    depth01 = depth_to_01(l_d)
-    zn = float(np.nanpercentile(l_d, 1))
-    zf = float(np.nanpercentile(l_d, 99))
+    # From the centre depth, as splat_render.render_stereo does.
+    depth01 = depth_to_01(d0)
+    zn = float(np.nanpercentile(d0, 1))
+    zf = float(np.nanpercentile(d0, 99))
     return {
         "left": finish(l_rgb, l_h),
         "right": finish(r_rgb, r_h),
