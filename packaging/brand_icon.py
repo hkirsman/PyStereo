@@ -22,11 +22,14 @@ _PACKAGING = Path(__file__).resolve().parent
 _REPO = _PACKAGING.parent
 _SVG = _PACKAGING / "icon.svg"
 
-# Matches packaging/icon.svg (viewBox 0 0 16 16), fill #3B82F6.
-_PANEL_COLOR = (0x3B, 0x82, 0xF6, 255)
+# Matches packaging/icon.svg (viewBox 0 0 16 16): a dark tile #1B2A28 with
+# two mint panels #83E7C2, the web UI's accent.
+_TILE_COLOR = (0x1B, 0x2A, 0x28, 255)
+_TILE_RADIUS = 3.5
+_PANEL_COLOR = (0x83, 0xE7, 0xC2, 255)
 _PANELS: tuple[tuple[float, float, float, float, float], ...] = (
-    (2, 2, 5, 12, 1.0),
-    (9, 2, 5, 12, 0.55),
+    (3, 3, 4, 10, 1.0),
+    (9, 3, 4, 10, 0.55),
 )
 _VIEWBOX = 16.0
 _CORNER_RADIUS = 1.0
@@ -48,29 +51,36 @@ _ICNS_LAYERS: tuple[tuple[str, int], ...] = (
 
 
 def render_icon(size: int) -> Image.Image:
-    """Rasterize the SBS panel mark from packaging/icon.svg at ``size``×``size``.
+    """Rasterize the tile and SBS panel mark from packaging/icon.svg at ``size``×``size``.
 
-    Drawn with Pillow (no Qt) so builds work headless. Keep ``_PANELS`` in sync
-    with the SVG rects when the mark changes.
+    Drawn with Pillow (no Qt) so builds work headless. Keep the tile and
+    ``_PANELS`` in sync with the SVG rects when the mark changes. Every size is
+    drawn at 4x and scaled down, so the tile's corners stay smooth at 16 px.
     """
     if not _SVG.is_file():
         raise FileNotFoundError(f"Missing icon source: {_SVG}")
 
-    supersample = 4 if size >= 32 else 1
+    supersample = 4
     render_size = size * supersample
     scale = render_size / _VIEWBOX
     img = Image.new("RGBA", (render_size, render_size), (0, 0, 0, 0))
     draw = ImageDraw.Draw(img)
     radius = max(1, int(round(_CORNER_RADIUS * scale)))
 
+    draw.rounded_rectangle(
+        (0, 0, render_size - 1, render_size - 1),
+        radius=int(round(_TILE_RADIUS * scale)),
+        fill=_TILE_COLOR,
+    )
+
     for x, y, w, h, opacity in _PANELS:
         box = (x * scale, y * scale, (x + w) * scale, (y + h) * scale)
-        color = (
-            _PANEL_COLOR[0],
-            _PANEL_COLOR[1],
-            _PANEL_COLOR[2],
-            int(_PANEL_COLOR[3] * opacity),
-        )
+        # Pillow replaces pixels instead of blending, so mix the panel's
+        # opacity over the tile here, as the SVG draws it.
+        color = tuple(
+            round(tile * (1 - opacity) + panel * opacity)
+            for tile, panel in zip(_TILE_COLOR[:3], _PANEL_COLOR[:3])
+        ) + (255,)
         draw.rounded_rectangle(box, radius=radius, fill=color)
 
     if supersample > 1:
